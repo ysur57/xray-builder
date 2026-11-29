@@ -1,10 +1,8 @@
 package servercfg_test
 
 import (
-	"bytes"
 	_ "embed"
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"xray-builder/internal/linux"
@@ -33,10 +31,7 @@ func TestShareLink(t *testing.T) {
 
 	link := outbound.ShareLink("server-short-id-for-this-user")
 	t.Log(link.String())
-
-	if link.String() != ExpectedLink {
-		t.Fatalf("\nExpected %s \ngot %s", ExpectedLink, link.String())
-	}
+	require.Equal(t, ExpectedLink, link.String())
 }
 
 func TestShareLinkXhttp(t *testing.T) {
@@ -48,10 +43,7 @@ func TestShareLinkXhttp(t *testing.T) {
 
 	link := outbound.ShareLink("some-short-id")
 	t.Log(link.String())
-
-	if link.String() != ExpectedXhttpLink {
-		t.Fatalf("\nExpected %s \ngot %s", ExpectedXhttpLink, link.String())
-	}
+	require.Equal(t, ExpectedXhttpLink, link.String())
 }
 
 func TestClientTemplateUsesFirefoxFingerprint(t *testing.T) {
@@ -59,27 +51,17 @@ func TestClientTemplateUsesFirefoxFingerprint(t *testing.T) {
 
 	var config servercfg.ClientConfig
 	err := linux.ReadJson("../../configs/client.template.json", &config)
-	if err != nil {
-		t.Fatalf("read client template: %v", err)
-	}
+	require.NoError(t, err, "read client template")
 
 	outbound := config.FirstOutbound()
-	if fp := outbound.StreamSettings.RealitySettings.Fingerprint; fp != "firefox" {
-		t.Fatalf("expected fingerprint firefox, got %q", fp)
-	}
+	require.Equal(t, "firefox", outbound.StreamSettings.RealitySettings.Fingerprint)
 
 	marshalled, err := json.Marshal(outbound)
-	if err != nil {
-		t.Fatalf("marshal outbound: %v", err)
-	}
-	if !strings.Contains(string(marshalled), `"fingerprint":"firefox"`) {
-		t.Fatalf("expected client JSON to contain firefox fingerprint, got %s", marshalled)
-	}
+	require.NoError(t, err, "marshal outbound")
+	require.Contains(t, string(marshalled), `"fingerprint":"firefox"`)
 
 	link := outbound.ShareLink("some-short-id")
-	if fp := link.Query().Get("fp"); fp != "firefox" {
-		t.Fatalf("expected fp=firefox in share link, got %q (%s)", fp, link.String())
-	}
+	require.Equal(t, "firefox", link.Query().Get("fp"), "share link: %s", link.String())
 }
 
 // Rule fields the builder doesn't model (e.g. `protocol`) must survive a
@@ -97,13 +79,10 @@ func TestRoutingRulesRoundTrip(t *testing.T) {
 
 	cfg := servercfg.ServerConfig{}
 	err := json.Unmarshal([]byte(input), &cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
+
 	out, err := json.Marshal(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 
 	var got struct {
 		Routing struct {
@@ -111,25 +90,13 @@ func TestRoutingRulesRoundTrip(t *testing.T) {
 		} `json:"routing"`
 	}
 	err = json.Unmarshal(out, &got)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
+	require.Len(t, got.Routing.Rules, len(rules))
 
-	if len(got.Routing.Rules) != len(rules) {
-		t.Fatalf("expected %d rules, got %d", len(rules), len(got.Routing.Rules))
-	}
 	for i, raw := range rules {
 		var want map[string]any
 		err := json.Unmarshal([]byte(raw), &want)
-		if err != nil {
-			t.Fatal(err)
-		}
-		wantJson, err := json.Marshal(want)
-		require.NoError(t, err)
-		gotJson, err := json.Marshal(got.Routing.Rules[i])
-		require.NoError(t, err)
-		if !bytes.Equal(wantJson, gotJson) {
-			t.Errorf("rule %d changed:\nwant %s\ngot  %s", i, wantJson, gotJson)
-		}
+		require.NoError(t, err, "decode rule %d", i)
+		require.Equal(t, want, got.Routing.Rules[i], "rule %d changed", i)
 	}
 }

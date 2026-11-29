@@ -20,6 +20,10 @@ import (
 	"github.com/skip2/go-qrcode"
 )
 
+const usageExitCode = 2
+
+var errInvalidArguments = errors.New("invalid arguments")
+
 func sudoMaybeRequired() {
 	fmt.Fprintln(os.Stderr, "You may need to run this command with sudo.")
 }
@@ -31,8 +35,11 @@ func renderUsage(parser *arg.Parser, err error) {
 
 func main() {
 	err := run()
+	if errors.Is(err, errInvalidArguments) {
+		os.Exit(usageExitCode)
+	}
 	if err != nil {
-		fmt.Println(err)
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
@@ -56,14 +63,14 @@ func run() error { //revive:disable-line:cognitive-complexity,cyclomatic,functio
 		}
 		renderUsage(argParser, err)
 
-		return fmt.Errorf("argParser.Parse: %w", err)
+		return errInvalidArguments
 	}
 
 	err = args.Validate()
 	if err != nil {
 		renderUsage(argParser, err)
 
-		return fmt.Errorf("args.Validate: %w", err)
+		return errInvalidArguments
 	}
 
 	host := linux.NewLinuxHost(
@@ -94,12 +101,6 @@ func run() error { //revive:disable-line:cognitive-complexity,cyclomatic,functio
 		if err != nil {
 			return err
 		}
-
-		return nil
-	}
-
-	if lo.IsEmpty(args.User) {
-		argParser.WriteHelp(log.Writer())
 
 		return nil
 	}
@@ -304,7 +305,10 @@ func AddClient(
 	}
 
 	_, err = cfg.GetUser(comment)
-	if err != nil {
+	if err == nil {
+		return fmt.Errorf("user already exists: %q", comment)
+	}
+	if !errors.Is(err, servercfg.ErrUserNotFound) {
 		return fmt.Errorf("cfg.GetUser: %w", err)
 	}
 

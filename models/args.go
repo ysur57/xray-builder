@@ -3,8 +3,6 @@ package models
 import (
 	"errors"
 	"strings"
-
-	"github.com/samber/lo"
 )
 
 type MutationArgs struct {
@@ -41,12 +39,11 @@ type SetupArgs struct {
 }
 
 func (a *Args) Validate() error { //revive:disable-line:cognitive-complexity,cyclomatic
-	cmds := []any{a.Setup, a.UserList, a.Add, a.Remove, a.Enable, a.Disable, a.Share}
-	if len(lo.Filter(cmds, func(item any, _ int) bool { return item == nil })) > 0 {
+	isUserCmd := a.Add != nil || a.Remove != nil || a.Enable != nil || a.Disable != nil || a.Share != nil
+	if !isUserCmd && a.Setup == nil && a.UserList == nil {
 		return errors.New("a subcommand is required")
 	}
 
-	isUserCmd := (a.Add != nil || a.Remove != nil || a.Enable != nil || a.Disable != nil || a.Share != nil)
 	if isUserCmd && strings.TrimSpace(a.User) == "" {
 		return errors.New("--user is required for this command")
 	}
