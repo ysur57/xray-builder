@@ -25,10 +25,10 @@ help:
 		'Override GO or BINARY as needed, e.g. make build BINARY=/tmp/xray-builder.'
 
 build:
-	$(GO) build -o "$(BINARY)" .
+	$(GO) build -o "$(BINARY)" ./cmd/xray-builder
 
 run:
-	$(GO) run . $(ARGS)
+	$(GO) run ./cmd/xray-builder $(ARGS)
 
 test:
 	$(GO) test ./...

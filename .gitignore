@@ -24,7 +24,7 @@ go.work
 .idea
 
 # artifacts
-xray-builder
+/xray-builder
 /server.template.json
 /client.template.json
 /client*.json

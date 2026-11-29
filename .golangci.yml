@@ -97,7 +97,7 @@ linters:
       - path: '_test\.go$'
         linters:
           - varnamelen
-      - path: '^main\.go$'
+      - path: '^cmd/xray-builder/main\.go$'
         linters:
           - forbidigo
       - path: '^models/args\.go$'

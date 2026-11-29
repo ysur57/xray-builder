@@ -52,7 +52,7 @@ func run() error { //nolint: revive
 		if errors.Is(err, arg.ErrHelp) {
 			argParser.WriteHelp(os.Stdout)
 
-			return fmt.Errorf("argParser.Parse: %w", err)
+			return nil
 		}
 		renderUsage(argParser, err)
 

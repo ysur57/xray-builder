@@ -2,6 +2,7 @@ version: 2
 
 builds:
   - id: "linux-build"
+    main: ./cmd/xray-builder
     goos:
       - linux
     goarch:

@@ -58,7 +58,7 @@ func TestClientTemplateUsesFirefoxFingerprint(t *testing.T) {
 	t.Parallel()
 
 	var config servercfg.ClientConfig
-	err := linux.ReadJson("../configs/client.template.json", &config)
+	err := linux.ReadJson("../../configs/client.template.json", &config)
 	if err != nil {
 		t.Fatalf("read client template: %v", err)
 	}
