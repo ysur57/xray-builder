@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"xray-builder/internal/servercfg"
@@ -73,9 +74,23 @@ func removePrefix(target string) string {
 
 func resolveConfigPath() string {
 	executablePath, _ := os.Executable()
-
-	// go run
+	// Uses ./configs in the root when ran using `go run .`
 	if strings.HasPrefix(executablePath, "/tmp/go-build") {
+		return "./configs"
+	}
+
+	// A cached go run executable can run directly from the Go build cache.
+	cacheDir := os.Getenv("GOCACHE")
+	if cacheDir == "" {
+		userCacheDir, err := os.UserCacheDir()
+		if err == nil {
+			cacheDir = filepath.Join(userCacheDir, "go-build")
+		}
+	}
+
+	// Uses ./configs when running from a cached go run executable
+	cachePrefix := filepath.Clean(cacheDir) + string(os.PathSeparator)
+	if filepath.IsAbs(cacheDir) && strings.HasPrefix(executablePath, cachePrefix) {
 		return "./configs"
 	}
 

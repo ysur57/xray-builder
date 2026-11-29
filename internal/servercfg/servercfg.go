@@ -76,10 +76,6 @@ func (s *ServerConfig) FirstInbound() *Inbound {
 	return &s.Inbounds[0]
 }
 
-func (s *ServerConfig) ServerName() string {
-	return s.FirstInbound().StreamSettings.RealitySettings.ServerNames[0]
-}
-
 func (s *ServerConfig) ReadName() (string, error) {
 	name, err := os.ReadFile(filepath.Join(s.configsDirectory, "name"))
 	if os.IsNotExist(err) {

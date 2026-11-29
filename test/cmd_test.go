@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const repoRoot = "../.."
+const repoRoot = ".."
 
 //go:embed testdata/server.json
 var configFixture []byte
@@ -45,6 +45,11 @@ func TestCliSuite(t *testing.T) {
 		requireCliError(t, result, 1, path)
 	})
 
+	t.Run("users output", func(t *testing.T) {
+		t.Parallel()
+		testUsersOutput(t, binary)
+	})
+
 	t.Run("failed mutations", func(t *testing.T) {
 		t.Parallel()
 		testErrorInMutations(t, binary)
@@ -53,7 +58,7 @@ func TestCliSuite(t *testing.T) {
 	t.Run("dry run preserves config", func(t *testing.T) {
 		t.Parallel()
 
-		path := createConfig(t)
+		path := createConfig(t, configFixture)
 		result := runCLI(t, binary, "--config", path, "--dry-run", "--user", "bob", "add")
 		require.Equal(t, 0, result.code, "stderr: %q", result.stderr)
 		require.Equal(t, "would add user \"bob\"\n", result.stdout)
@@ -117,7 +122,7 @@ func testErrorInMutations(t *testing.T, binary string) {
 		t.Run(tc.command+" "+tc.user, func(t *testing.T) {
 			t.Parallel()
 
-			path := createConfig(t)
+			path := createConfig(t, configFixture)
 			result := runCLI(t, binary, "--config", path, "--no-restart", "--user", tc.user, tc.command)
 			requireCliError(t, result, 1, tc.message)
 			requireConfigUnchanged(t, path)
@@ -152,6 +157,13 @@ func runCLI(t *testing.T, binary string, args ...string) cliResult {
 func runCLICommand(t *testing.T, cmd *exec.Cmd) cliResult {
 	t.Helper()
 
+	if coverageDir := os.Getenv("XRAY_BUILDER_TEST_COVERDIR"); coverageDir != "" {
+		//nolint:usetesting // The coverage target reads the counters after the tests exit.
+		dir, err := os.MkdirTemp(coverageDir, "cli-")
+		require.NoError(t, err, "create CLI coverage directory")
+		cmd.Env = append(cmd.Environ(), "GOCOVERDIR="+dir)
+	}
+
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
@@ -172,11 +184,11 @@ func requireCliError(t *testing.T, result cliResult, code int, message string) {
 	require.NotContains(t, result.stderr, "panic:")
 }
 
-func createConfig(t *testing.T) string {
+func createConfig(t *testing.T, fixture []byte) string {
 	t.Helper()
 
 	path := filepath.Join(t.TempDir(), "server.json")
-	err := os.WriteFile(path, configFixture, 0o600) // #nosec G703 -- path is inside a test-owned temporary directory.
+	err := os.WriteFile(path, fixture, 0o600) // #nosec G703 -- path is inside a test-owned temporary directory.
 	require.NoError(t, err, "write config fixture")
 
 	return path

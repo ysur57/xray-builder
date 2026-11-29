@@ -181,26 +181,18 @@ func Share( //revive:disable-line:cognitive-complexity
 	if err != nil {
 		return fmt.Errorf("host.ReadConfig: %w", err)
 	}
+	if len(serverConfig.Inbounds) == 0 {
+		return errors.New("server config has no inbounds")
+	}
 
 	client, err := serverConfig.GetUser(comment)
 	if err != nil {
 		return fmt.Errorf("cfg.GetUser: %w", err)
 	}
 
-	keyPair, err := host.ReadKeyPair()
+	clientConfig, err := host.CreateClientConfig(ctx, client, serverConfig.FirstInbound())
 	if err != nil {
-		return fmt.Errorf("host.ReadKeyPair: %w", err)
-	}
-
-	clientConfig, err := host.CreateClientConfig(
-		ctx,
-		serverConfig.ServerName(),
-		client,
-		keyPair,
-		&serverConfig.FirstInbound().StreamSettings,
-	)
-	if err != nil {
-		return fmt.Errorf("clientService.CreateClientConfig: %w", err)
+		return fmt.Errorf("host.CreateClientConfig: %w", err)
 	}
 
 	switch args.Format {
@@ -210,7 +202,7 @@ func Share( //revive:disable-line:cognitive-complexity
 			return fmt.Errorf("renderClientsAsText: %w", err)
 		}
 	case "json":
-		err := renderClientAsJson(serverConfig)
+		err := renderClientAsJson(clientConfig)
 		if err != nil {
 			return fmt.Errorf("renderClientAsJson: %w", err)
 		}
@@ -248,7 +240,7 @@ func renderClientAsText(
 	return nil
 }
 
-func renderClientAsJson(config *servercfg.ServerConfig) error {
+func renderClientAsJson(config *servercfg.ClientConfig) error {
 	result, err := json.MarshalIndent(config, "", "    ")
 	if err != nil {
 		return fmt.Errorf("json.MarshalIndent: %w", err)

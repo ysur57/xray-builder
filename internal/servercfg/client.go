@@ -2,8 +2,9 @@
 package servercfg
 
 import (
-	"fmt"
+	"net"
 	"net/url"
+	"strconv"
 
 	"github.com/samber/lo"
 )
@@ -60,19 +61,21 @@ type ClientOutbound struct {
 		Vnext []ClientVnext `json:"vnext"`
 	} `json:"settings,omitempty"`
 	StreamSettings *struct {
-		XhttpSettings   *XhttpSettingsObject `json:"xhttpSettings,omitempty"`
-		Network         string               `json:"network"`
-		Security        string               `json:"security"`
-		RealitySettings struct {
-			Fingerprint string `json:"fingerprint"`
-			ServerName  string `json:"serverName"`
-			PublicKey   string `json:"publicKey"`
-			ShortID     string `json:"shortId"`
-			SpiderX     string `json:"spiderX"`
-			Show        bool   `json:"show"`
-		} `json:"realitySettings"`
+		XhttpSettings   *XhttpSettingsObject   `json:"xhttpSettings,omitempty"`
+		RealitySettings *ClientRealitySettings `json:"realitySettings,omitempty"`
+		Network         string                 `json:"network"`
+		Security        string                 `json:"security"`
 	} `json:"streamSettings,omitempty"`
 	Tag string `json:"tag"`
+}
+
+type ClientRealitySettings struct {
+	Fingerprint string `json:"fingerprint"`
+	ServerName  string `json:"serverName"`
+	PublicKey   string `json:"publicKey"`
+	ShortID     string `json:"shortId"`
+	SpiderX     string `json:"spiderX"`
+	Show        bool   `json:"show"`
 }
 
 type ClientVnext struct {
@@ -97,14 +100,13 @@ func (outbound *ClientOutbound) ShareLink(shortId string) url.URL {
 	}
 
 	shareUrl := outbound.vlessLink()
-	outbound.addStreamSettingsQueryParamsTo(&shareUrl)
+	outbound.addStreamSettingsQueryParamsTo(&shareUrl, shortId)
 
-	query := shareUrl.Query()
-	addQueryIfNonEmpty(&query, "sid", shortId)
-	shareUrl.RawQuery = query.Encode()
-
-	if outbound.StreamSettings != nil {
-		shareUrl.Fragment = "reality-" + outbound.StreamSettings.Network
+	if streamSettings := outbound.StreamSettings; streamSettings != nil {
+		shareUrl.Fragment = streamSettings.Network
+		if streamSettings.Security == "reality" {
+			shareUrl.Fragment = "reality-" + shareUrl.Fragment
+		}
 	}
 
 	return shareUrl
@@ -121,7 +123,7 @@ func (outbound *ClientOutbound) vlessLink() url.URL {
 	}
 
 	for _, vnext := range outbound.Settings.Vnext {
-		link.Host = fmt.Sprintf("%s:%d", vnext.Address, vnext.Port)
+		link.Host = net.JoinHostPort(vnext.Address, strconv.Itoa(vnext.Port))
 		for _, user := range vnext.Users {
 			link.User = url.User(user.Id)
 			addQueryIfNonEmpty(&query, "encryption", user.Encryption)
@@ -136,14 +138,10 @@ func (outbound *ClientOutbound) vlessLink() url.URL {
 	return link
 }
 
-func (outbound *ClientOutbound) addStreamSettingsQueryParamsTo(link *url.URL) {
+func (outbound *ClientOutbound) addStreamSettingsQueryParamsTo(link *url.URL, shortId string) {
 	streamSettings := outbound.StreamSettings
 	if streamSettings == nil {
 		return
-	}
-
-	if streamSettings.Security != "reality" {
-		panic("only reality is supported")
 	}
 
 	if lo.IsEmpty(streamSettings.Network) {
@@ -153,15 +151,21 @@ func (outbound *ClientOutbound) addStreamSettingsQueryParamsTo(link *url.URL) {
 	query := link.Query()
 
 	addQueryIfNonEmpty(&query, "security", streamSettings.Security)
-	addQueryIfNonEmpty(&query, "sni", streamSettings.RealitySettings.ServerName)
-	addQueryIfNonEmpty(&query, "fp", streamSettings.RealitySettings.Fingerprint)
-	addQueryIfNonEmpty(&query, "pbk", streamSettings.RealitySettings.PublicKey)
 	addQueryIfNonEmpty(&query, "type", streamSettings.Network)
+
+	realitySettings := streamSettings.RealitySettings
+	usesReality := streamSettings.Security == "reality" && realitySettings != nil
+	if usesReality {
+		addQueryIfNonEmpty(&query, "sni", realitySettings.ServerName)
+		addQueryIfNonEmpty(&query, "fp", realitySettings.Fingerprint)
+		addQueryIfNonEmpty(&query, "pbk", realitySettings.PublicKey)
+		addQueryIfNonEmpty(&query, "sid", shortId)
+	}
 
 	if streamSettings.Network == "xhttp" && streamSettings.XhttpSettings != nil {
 		addQueryIfNonEmpty(&query, "path", streamSettings.XhttpSettings.Path)
-	} else {
-		addQueryIfNonEmpty(&query, "spx", streamSettings.RealitySettings.SpiderX)
+	} else if usesReality {
+		addQueryIfNonEmpty(&query, "spx", realitySettings.SpiderX)
 	}
 
 	link.RawQuery = query.Encode()

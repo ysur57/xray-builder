@@ -5,7 +5,7 @@ ARGS ?= --help
 
 .DEFAULT_GOAL := build
 
-.PHONY: help build run test test-integration vet check lint lint-fix fmt deps tidy install clean
+.PHONY: help build run test test-integration coverage vet check lint lint-fix fmt deps tidy install clean
 
 help:
 	@printf '%s\n' \
@@ -13,6 +13,7 @@ help:
 		'make run      Run from source; pass CLI arguments with ARGS="..."' \
 		'make test     Run tests with the default build tags' \
 		'make test-integration  Run the integration tests in ./test/...' \
+		'make coverage Run all tests and write combined coverage to coverage.out' \
 		'make vet      Run Go static analysis' \
 		'make check    Run tests and static analysis' \
 		'make lint     Apply available linter and formatter fixes' \
@@ -36,6 +37,21 @@ test:
 
 test-integration:
 	$(GO) test -count=1 -tags=integration ./test/...
+
+# Instrument CLI binaries built by the integration tests and collect their counters.
+coverage:
+	@set -eu; \
+		dir=$$(mktemp -d .coverage.XXXXXX); \
+		trap 'rm -rf -- "$$dir"' EXIT; \
+		go_flags=$$($(GO) env GOFLAGS); \
+		GOFLAGS="$$go_flags -covermode=atomic -coverpkg=./..." \
+			XRAY_BUILDER_TEST_COVERDIR="$$(pwd)/$$dir" \
+			$(GO) test -count=1 -tags=integration -coverprofile="$$dir/tests.out" ./...; \
+		cli_dirs=$$(printf '%s\n' "$$dir"/cli-* | paste -sd, -); \
+		$(GO) tool covdata textfmt -i="$$cli_dirs" -o="$$dir/cli.out"; \
+		{ cat "$$dir/tests.out" && tail -n +2 "$$dir/cli.out"; } > "$$dir/coverage.out"; \
+		$(GO) tool cover -func="$$dir/coverage.out"; \
+		mv -f -- "$$dir/coverage.out" coverage.out
 
 vet:
 	$(GO) vet ./...

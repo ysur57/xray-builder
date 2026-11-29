@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"path/filepath"
 	"strings"
 
 	"xray-builder/internal/servercfg"
@@ -56,14 +57,14 @@ func (l *LinuxHost) GenerateKeyPair(ctx context.Context) (*models.KeyPair, error
 func (l *LinuxHost) GetServerAddr(ctx context.Context) (string, error) {
 	out, err := l.Shell(ctx, "hostname -I")
 	if err != nil {
-		return "nil", err
+		return "", err
 	}
-	result, _, ok := strings.Cut(out.stdOut, " ")
-	if !ok {
+	addresses := strings.Fields(out.stdOut)
+	if len(addresses) == 0 {
 		return "", fmt.Errorf("malformed output: %s", out.stdOut)
 	}
 
-	return result, nil
+	return addresses[0], nil
 }
 
 func (l *LinuxHost) GenerateShortId(ctx context.Context) (*string, error) {
@@ -155,28 +156,60 @@ func (l *LinuxHost) ApplyServerConfig(
 
 func (l *LinuxHost) CreateClientConfig(
 	ctx context.Context,
-	serverName string,
 	client servercfg.Client,
-	keyPair *models.KeyPair,
-	serverStreamSettings *servercfg.StreamSettingsObject,
+	inbound *servercfg.Inbound,
 ) (*servercfg.ClientConfig, error) {
 	clientConfig := servercfg.ClientConfig{}
-	err := ReadJson(l.XrayConfigPath+"/client.template.json", &clientConfig)
+	err := ReadJson(filepath.Join(resolveConfigPath(), "client.template.json"), &clientConfig)
 	if err != nil {
-		return nil, fmt.Errorf("internal.ReadJson: %w", err)
+		return nil, fmt.Errorf("read client template: %w", err)
 	}
-	serverAddr, _ := l.GetServerAddr(ctx)
 	first := clientConfig.FirstOutbound()
 
-	flow := "xtls-rprx-vision"
-	if serverStreamSettings.Network == "xhttp" {
-		flow = ""
+	stream := &inbound.StreamSettings
+	settings := first.StreamSettings
+	settings.Network = stream.Network
+	settings.XhttpSettings = stream.XhttpSettings
+
+	settings.Security = stream.Security
+	if settings.Security == "" {
+		settings.Security = "none"
 	}
 
-	vnext := make([]servercfg.ClientVnext, 1)
-	vnext[0] = servercfg.ClientVnext{
+	serverAddr := inbound.Listen
+	serverPort := inbound.Port
+	flow := ""
+	switch settings.Security {
+	case "reality":
+		settings.RealitySettings, err = l.clientRealitySettings(
+			settings.RealitySettings,
+			stream.RealitySettings.ServerNames,
+			client.ShortId,
+		)
+		if err != nil {
+			return nil, err
+		}
+		serverAddr = ""
+		serverPort = 443
+		if stream.Network != "xhttp" {
+			flow = "xtls-rprx-vision"
+		}
+	case "none":
+		settings.RealitySettings = nil
+	default:
+		return nil, fmt.Errorf("unsupported inbound stream security %q", settings.Security)
+	}
+
+	if serverAddr == "" || serverAddr == "0.0.0.0" || serverAddr == "::" {
+		serverAddr, err = l.GetServerAddr(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("get server address: %w", err)
+		}
+	}
+
+	first.Settings.Vnext = []servercfg.ClientVnext{{
 		Address: serverAddr,
-		Port:    443, //nolint:mnd
+		Port:    serverPort,
 		Users: []servercfg.ClientUser{
 			{
 				Id:         client.Id,
@@ -185,18 +218,7 @@ func (l *LinuxHost) CreateClientConfig(
 				Comment:    client.Comment,
 			},
 		},
-	}
-	first.Settings.Vnext = vnext
-	first.StreamSettings.Network = serverStreamSettings.Network
-	first.StreamSettings.RealitySettings.ShortID = client.ShortId
-	first.StreamSettings.RealitySettings.ServerName = serverName
-	first.StreamSettings.RealitySettings.PublicKey = keyPair.Public
-
-	if serverStreamSettings.XhttpSettings != nil {
-		first.StreamSettings.XhttpSettings = &servercfg.XhttpSettingsObject{
-			Path: serverStreamSettings.XhttpSettings.Path,
-		}
-	}
+	}}
 
 	return &clientConfig, nil
 }
@@ -204,7 +226,7 @@ func (l *LinuxHost) CreateClientConfig(
 func (l *LinuxHost) CreateClient(ctx context.Context, comment, network string) (*servercfg.Client, error) {
 	shortId, err := l.GenerateShortId(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("b.svc.GenerateShortId: %w", err)
+		return nil, fmt.Errorf("l.GenerateShortId: %w", err)
 	}
 	flow := "xtls-rprx-vision"
 	if network == "xhttp" {
@@ -220,13 +242,13 @@ func (l *LinuxHost) CreateClient(ctx context.Context, comment, network string) (
 }
 
 func (l *LinuxHost) ReadConfig() (*servercfg.ServerConfig, error) {
-	config := servercfg.ServerConfig{}
-	err := ReadJson(l.XrayConfigPath, &config)
+	config := servercfg.NewServerConfig(resolveConfigPath())
+	err := ReadJson(l.XrayConfigPath, config)
 	if err != nil {
 		return nil, fmt.Errorf("ReadJson: %w", err)
 	}
 
-	return &config, nil
+	return config, nil
 }
 
 func (l *LinuxHost) ReadKeyPair() (*models.KeyPair, error) {
@@ -237,4 +259,30 @@ func (l *LinuxHost) ReadKeyPair() (*models.KeyPair, error) {
 	}
 
 	return &result, nil
+}
+
+func (l *LinuxHost) clientRealitySettings(
+	settings *servercfg.ClientRealitySettings,
+	serverNames []string,
+	shortId string,
+) (*servercfg.ClientRealitySettings, error) {
+	if len(serverNames) == 0 || strings.TrimSpace(serverNames[0]) == "" {
+		return nil, errors.New("inbound REALITY serverNames must include a server name")
+	}
+	keyPair, err := l.ReadKeyPair()
+	if err != nil {
+		return nil, fmt.Errorf("read REALITY key pair: %w", err)
+	}
+	if keyPair.Public == "" {
+		return nil, errors.New("REALITY key pair has no public key")
+	}
+
+	if settings == nil {
+		settings = &servercfg.ClientRealitySettings{}
+	}
+	settings.ShortID = shortId
+	settings.ServerName = serverNames[0]
+	settings.PublicKey = keyPair.Public
+
+	return settings, nil
 }

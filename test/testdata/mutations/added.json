@@ -13,7 +13,8 @@
         "decryption": "none",
         "clients": [
           {"id": "carol-id", "flow": "xtls-rprx-vision", "shortId": "2222222222222222", "email": "carol"},
-          {"id": "carol", "flow": "xtls-rprx-vision", "shortId": "1111111111111111", "email": "alice"}
+          {"id": "alice-id", "flow": "xtls-rprx-vision", "shortId": "1111111111111111", "email": "alice"},
+          {"id": "GENERATED_ID", "flow": "xtls-rprx-vision", "shortId": "GENERATED_ID", "email": "bob"}
         ]
       },
       "sniffing": {"enabled": true, "destOverride": ["http", "tls"]},
@@ -26,7 +27,7 @@
           "minClientVer": "",
           "maxClientVer": "",
           "serverNames": ["example.org"],
-          "shortIds": ["2222222222222222"],
+          "shortIds": ["2222222222222222", "1111111111111111", "GENERATED_ID"],
           "xver": 0,
           "maxTimeDiff": 0,
           "show": false
