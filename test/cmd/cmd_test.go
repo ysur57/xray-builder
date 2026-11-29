@@ -1,3 +1,5 @@
+//go:build integration
+
 package cmd_test
 
 import (
@@ -11,13 +13,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const repoRoot = "../.."
+
 //go:embed testdata/server.json
 var configFixture []byte
 
 func TestCliSuite(t *testing.T) {
 	t.Parallel()
 
-	binary := buildCLI(t)
+	binary := buildCLI(t, t.TempDir())
 
 	t.Run("help prints usage", func(t *testing.T) {
 		t.Parallel()
@@ -121,12 +125,12 @@ func testErrorInMutations(t *testing.T, binary string) {
 	}
 }
 
-func buildCLI(t *testing.T) string {
+func buildCLI(t *testing.T, dir string) string {
 	t.Helper()
 
-	binary := filepath.Join(t.TempDir(), "xray-builder")
+	binary := filepath.Join(dir, "xray-builder")
 	cmd := exec.CommandContext(t.Context(), "go", "build", "-buildvcs=false", "-o", binary, "./cmd/xray-builder")
-	cmd.Dir = "../.."
+	cmd.Dir = repoRoot
 	output, err := cmd.CombinedOutput()
 	require.NoError(t, err, "build CLI output:\n%s", output)
 
@@ -142,13 +146,18 @@ type cliResult struct {
 func runCLI(t *testing.T, binary string, args ...string) cliResult {
 	t.Helper()
 
+	return runCLICommand(t, exec.CommandContext(t.Context(), binary, args...))
+}
+
+func runCLICommand(t *testing.T, cmd *exec.Cmd) cliResult {
+	t.Helper()
+
 	var stdout, stderr bytes.Buffer
-	cmd := exec.CommandContext(t.Context(), binary, args...)
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
 	if err != nil {
 		var exitErr *exec.ExitError
-		require.ErrorAs(t, err, &exitErr, "run CLI with %q", args)
+		require.ErrorAs(t, err, &exitErr, "run CLI with %q", cmd.Args[1:])
 	}
 
 	return cliResult{stdout: stdout.String(), stderr: stderr.String(), code: cmd.ProcessState.ExitCode()}

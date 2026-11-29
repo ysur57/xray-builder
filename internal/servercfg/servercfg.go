@@ -138,7 +138,7 @@ func (s *ServerConfig) RemoveUser(userIdOrComment string) (Client, error) {
 		return Client{}, fmt.Errorf("GetUser: %w", err)
 	}
 
-	_, _ = s.ToggleUserEnabled(user.Id, false) //nolint:errcheck
+	inbound.StreamSettings.RealitySettings.removeShortID(user.ShortId)
 
 	inbound.Settings.Clients = lo.Filter(inbound.Settings.Clients, func(c Client, _ int) bool {
 		return c.Id != user.Id
@@ -148,25 +148,26 @@ func (s *ServerConfig) RemoveUser(userIdOrComment string) (Client, error) {
 }
 
 func (s *ServerConfig) ToggleUserEnabled(userComment string, isEnabled bool) (Client, error) { //revive:disable-line:flag-parameter,line-length-limit
-	inbound := s.FirstInbound()
+	settings := &s.FirstInbound().StreamSettings.RealitySettings
 
-	shortIds := inbound.StreamSettings.RealitySettings.ShortIds
 	user, err := s.GetUser(userComment)
 	if err != nil {
 		return Client{}, fmt.Errorf("GetUser: %w", err)
 	}
 
 	if isEnabled {
-		if lo.Contains(shortIds, user.ShortId) {
-			return user, nil
+		if !lo.Contains(settings.ShortIds, user.ShortId) {
+			settings.ShortIds = append(settings.ShortIds, user.ShortId)
 		}
-		shortIds = append(shortIds, user.ShortId)
-		inbound.StreamSettings.RealitySettings.ShortIds = shortIds
 	} else {
-		inbound.StreamSettings.RealitySettings.ShortIds = lo.Filter(shortIds, func(item string, _ int) bool {
-			return item == user.ShortId
-		})
+		settings.removeShortID(user.ShortId)
 	}
 
 	return user, nil
+}
+
+func (r *RealitySettingsObject) removeShortID(shortID string) {
+	r.ShortIds = lo.Filter(r.ShortIds, func(item string, _ int) bool {
+		return item != shortID
+	})
 }

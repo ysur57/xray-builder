@@ -5,13 +5,14 @@ ARGS ?= --help
 
 .DEFAULT_GOAL := build
 
-.PHONY: help build run test vet check lint lint-fix fmt deps tidy install clean
+.PHONY: help build run test test-integration vet check lint lint-fix fmt deps tidy install clean
 
 help:
 	@printf '%s\n' \
 		'make build    Build ./xray-builder (default)' \
 		'make run      Run from source; pass CLI arguments with ARGS="..."' \
-		'make test     Run all tests' \
+		'make test     Run tests with the default build tags' \
+		'make test-integration  Run the integration tests in ./test/...' \
 		'make vet      Run Go static analysis' \
 		'make check    Run tests and static analysis' \
 		'make lint     Apply available linter and formatter fixes' \
@@ -32,6 +33,9 @@ run:
 
 test:
 	$(GO) test -count=1 ./...
+
+test-integration:
+	$(GO) test -count=1 -tags=integration ./test/...
 
 vet:
 	$(GO) vet ./...
