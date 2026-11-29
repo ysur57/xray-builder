@@ -1,4 +1,4 @@
-package osservice
+package linux
 
 import (
 	"fmt"

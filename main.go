@@ -12,12 +12,10 @@ import (
 	"time"
 
 	"xray-builder/internal"
+	"xray-builder/internal/linux"
 	"xray-builder/models"
 
-	bashexecutor "xray-builder/domain/commands/bash"
 	clientservice "xray-builder/domain/services/clients"
-	"xray-builder/domain/services/osservice"
-	linuxService "xray-builder/domain/services/osservice/linux" //nolint: revive // TODO: remove
 
 	"github.com/alexflint/go-arg"
 	"github.com/samber/lo"
@@ -70,13 +68,12 @@ func run() error { //nolint: revive
 		return fmt.Errorf("args.Validate: %w", err)
 	}
 
-	cmdExecutor := bashexecutor.New(args.Verbose)
-	osService := linuxService.New(
+	host := linux.NewLinuxHost(
 		args.XrayConfigPath,
 		args.XrayKeypairPath,
-		cmdExecutor,
+		args.Verbose,
 	)
-	isSuperUser, err := osService.IsSuperUser()
+	isSuperUser, err := host.IsSuperUser()
 	if err != nil {
 		return fmt.Errorf("osService.IsSuperUser: %w", err)
 	}
@@ -86,7 +83,7 @@ func run() error { //nolint: revive
 			sudoMaybeRequired()
 		}
 
-		err := Setup(ctx, osService, args.Setup, &args.MutationArgs)
+		err := Setup(ctx, host, args.Setup, &args.MutationArgs)
 		if err != nil {
 			return err
 		}
@@ -95,7 +92,7 @@ func run() error { //nolint: revive
 	}
 
 	if args.UserList != nil {
-		err := ListClients(osService, args.UserList)
+		err := ListClients(host, args.UserList)
 		if err != nil {
 			return err
 		}
@@ -114,7 +111,7 @@ func run() error { //nolint: revive
 			sudoMaybeRequired()
 		}
 
-		err := AddClient(ctx, osService, args.User, &args.MutationArgs)
+		err := AddClient(ctx, host, args.User, &args.MutationArgs)
 		if err != nil {
 			return err
 		}
@@ -127,7 +124,7 @@ func run() error { //nolint: revive
 			sudoMaybeRequired()
 		}
 
-		err := RemoveClient(ctx, osService, args.User, &args.MutationArgs)
+		err := RemoveClient(ctx, host, args.User, &args.MutationArgs)
 		if err != nil {
 			return err
 		}
@@ -140,7 +137,7 @@ func run() error { //nolint: revive
 			sudoMaybeRequired()
 		}
 
-		err := ToggleClientEnabled(ctx, osService, args.User, false, &args.MutationArgs)
+		err := ToggleClientEnabled(ctx, host, args.User, false, &args.MutationArgs)
 		if err != nil {
 			return err
 		}
@@ -153,7 +150,7 @@ func run() error { //nolint: revive
 			sudoMaybeRequired()
 		}
 
-		err := ToggleClientEnabled(ctx, osService, args.User, true, &args.MutationArgs)
+		err := ToggleClientEnabled(ctx, host, args.User, true, &args.MutationArgs)
 		if err != nil {
 			return err
 		}
@@ -162,7 +159,7 @@ func run() error { //nolint: revive
 	}
 
 	if args.Share != nil {
-		err := Share(ctx, osService, args.User, args.Share)
+		err := Share(ctx, host, args.User, args.Share)
 		if err != nil {
 			return err
 		}
@@ -177,11 +174,11 @@ func run() error { //nolint: revive
 
 func Share( //nolint:revive
 	ctx context.Context,
-	osService *linuxService.LinuxOsService,
+	host *linux.LinuxHost,
 	comment string,
 	args *models.ShareArgs,
 ) error {
-	serverConfig, err := models.ReadConfig(osService.XrayConfigPath)
+	serverConfig, err := models.ReadConfig(host.XrayConfigPath)
 	if err != nil {
 		return fmt.Errorf("models.ReadConfig: %w", err)
 	}
@@ -191,12 +188,12 @@ func Share( //nolint:revive
 		return fmt.Errorf("cfg.GetUser: %w", err)
 	}
 
-	keyPair, err := models.ReadKeyPair(osService.XrayKeypairPath)
+	keyPair, err := models.ReadKeyPair(host.XrayKeypairPath)
 	if err != nil {
 		return fmt.Errorf("models.ReadKeyPair: %w", err)
 	}
 
-	clientService := clientservice.New(osService)
+	clientService := clientservice.New(host)
 	clientConfig, err := clientService.CreateClientConfig(
 		ctx,
 		serverConfig.ServerName(),
@@ -265,7 +262,7 @@ func renderClientAsJson(config *models.ServerConfig) error {
 
 func Setup(
 	ctx context.Context,
-	osService *linuxService.LinuxOsService,
+	host *linux.LinuxHost,
 	args *models.SetupArgs,
 	options *models.MutationArgs,
 ) error {
@@ -279,18 +276,18 @@ func Setup(
 		return nil
 	}
 
-	keyPair, err := osService.GenerateKeyPair(ctx)
+	keyPair, err := host.GenerateKeyPair(ctx)
 	if err != nil {
 		return fmt.Errorf("osService.GenerateKeyPair: %w", err)
 	}
 
-	err = osService.SaveKeyPair(keyPair)
+	err = host.SaveKeyPair(keyPair)
 	if err != nil {
 		return fmt.Errorf("osService.SaveKeyPair: %w", err)
 	}
 
 	cfg.SetupServer(keyPair, args.Destination)
-	err = applyServerConfig(ctx, osService, cfg, options)
+	err = host.ApplyServerConfig(ctx, cfg, options)
 	if err != nil {
 		return fmt.Errorf("applyServerConfig: %w", err)
 	}
@@ -300,11 +297,11 @@ func Setup(
 
 func AddClient(
 	ctx context.Context,
-	osService *linuxService.LinuxOsService,
+	host *linux.LinuxHost,
 	comment string,
 	options *models.MutationArgs,
 ) error {
-	cfg, err := models.ReadConfig(osService.XrayConfigPath)
+	cfg, err := models.ReadConfig(host.XrayConfigPath)
 	if err != nil {
 		return fmt.Errorf("models.ReadConfig: %w", err)
 	}
@@ -320,7 +317,7 @@ func AddClient(
 		return nil
 	}
 
-	clientService := clientservice.New(osService)
+	clientService := clientservice.New(host)
 	network := cfg.FirstInbound().StreamSettings.Network
 	client, err := clientService.CreateClient(ctx, comment, network)
 	if err != nil {
@@ -328,7 +325,7 @@ func AddClient(
 	}
 	cfg.AppendClient(client)
 
-	err = applyServerConfig(ctx, osService, cfg, options)
+	err = host.ApplyServerConfig(ctx, cfg, options)
 	if err != nil {
 		return fmt.Errorf("applyServerConfig: %w", err)
 	}
@@ -342,8 +339,8 @@ func AddClient(
 	return nil
 }
 
-func ListClients(osService *linuxService.LinuxOsService, args *models.UsersArgs) error {
-	cfg, err := models.ReadConfig(osService.XrayConfigPath)
+func ListClients(host *linux.LinuxHost, args *models.UsersArgs) error {
+	cfg, err := models.ReadConfig(host.XrayConfigPath)
 	if err != nil {
 		return fmt.Errorf("models.ReadConfig: %w", err)
 	}
@@ -394,12 +391,12 @@ func renderClients(output io.Writer, cfg *models.ServerConfig, asJSON bool) erro
 
 func ToggleClientEnabled( //nolint: revive
 	ctx context.Context,
-	osService *linuxService.LinuxOsService,
+	host *linux.LinuxHost,
 	comment string,
 	isEnabled bool,
 	options *models.MutationArgs,
 ) error {
-	cfg, err := models.ReadConfig(osService.XrayConfigPath)
+	cfg, err := models.ReadConfig(host.XrayConfigPath)
 	if err != nil {
 		return fmt.Errorf("models.ReadConfig: %w", err)
 	}
@@ -418,7 +415,7 @@ func ToggleClientEnabled( //nolint: revive
 		return nil
 	}
 
-	err = applyServerConfig(ctx, osService, cfg, options)
+	err = host.ApplyServerConfig(ctx, cfg, options)
 	if err != nil {
 		return fmt.Errorf("applyServerConfig: %w", err)
 	}
@@ -428,11 +425,11 @@ func ToggleClientEnabled( //nolint: revive
 
 func RemoveClient(
 	ctx context.Context,
-	osService *linuxService.LinuxOsService,
+	host *linux.LinuxHost,
 	comment string,
 	options *models.MutationArgs,
 ) error {
-	cfg, err := models.ReadConfig(osService.XrayConfigPath)
+	cfg, err := models.ReadConfig(host.XrayConfigPath)
 	if err != nil {
 		return fmt.Errorf("model.ReadConfig: %w", err)
 	}
@@ -448,7 +445,7 @@ func RemoveClient(
 		return nil
 	}
 
-	err = applyServerConfig(ctx, osService, cfg, options)
+	err = host.ApplyServerConfig(ctx, cfg, options)
 	if err != nil {
 		return fmt.Errorf("applyServerConfig: %w", err)
 	}
@@ -459,29 +456,6 @@ func RemoveClient(
 	}
 
 	fmt.Println(string(userJson))
-
-	return nil
-}
-
-func applyServerConfig(
-	ctx context.Context,
-	service osservice.OsService,
-	cfg *models.ServerConfig,
-	options *models.MutationArgs,
-) error {
-	if options.DryRun {
-		return nil
-	}
-	err := service.WriteServerConfig(cfg)
-	if err != nil {
-		return fmt.Errorf("write server config: %w", err)
-	}
-	if !options.NoRestart {
-		err := service.RestartXray(ctx)
-		if err != nil {
-			return fmt.Errorf("server config saved, but Xray restart failed: %w", err)
-		}
-	}
 
 	return nil
 }

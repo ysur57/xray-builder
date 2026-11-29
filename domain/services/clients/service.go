@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"xray-builder/domain/services/osservice"
 	"xray-builder/internal"
 	"xray-builder/models"
 )
