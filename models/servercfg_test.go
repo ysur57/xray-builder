@@ -1,23 +1,31 @@
-package models
+package models_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"testing"
+
+	"xray-builder/models"
+
+	"github.com/stretchr/testify/require"
 )
 
 // Rule fields the builder doesn't model (e.g. `protocol`) must survive a
 // read/write cycle. Dropping them leaves a rule with no match fields,
 // which newer Xray versions refuse to start with.
 func TestRoutingRulesRoundTrip(t *testing.T) {
+	t.Parallel()
+
 	rules := []string{
 		`{"type":"field","protocol":["bittorrent"],"outboundTag":"block"}`,
 		`{"type":"field","network":"udp","port":"443","outboundTag":"block"}`,
 		`{"type":"field","domain":["geosite:category-ads-all"],"outboundTag":"block"}`,
 	}
-	input := `{"routing":{"domainStrategy":"IPIfNonMatch","rules":[` + rules[0] + `,` + rules[1] + `,` + rules[2] + `]}}`
+	input := `{"routing":{"domainStrategy":"IPIfNonMatch","rules":[` + rules[0] + `,` + rules[1] + `,` + rules[2] + `]}}` //nolint: revive
 
-	cfg := ServerConfig{}
-	if err := json.Unmarshal([]byte(input), &cfg); err != nil {
+	cfg := models.ServerConfig{}
+	err := json.Unmarshal([]byte(input), &cfg)
+	if err != nil {
 		t.Fatal(err)
 	}
 	out, err := json.Marshal(cfg)
@@ -30,7 +38,8 @@ func TestRoutingRulesRoundTrip(t *testing.T) {
 			Rules []map[string]any `json:"rules"`
 		} `json:"routing"`
 	}
-	if err := json.Unmarshal(out, &got); err != nil {
+	err = json.Unmarshal(out, &got)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -39,12 +48,15 @@ func TestRoutingRulesRoundTrip(t *testing.T) {
 	}
 	for i, raw := range rules {
 		var want map[string]any
-		if err := json.Unmarshal([]byte(raw), &want); err != nil {
+		err := json.Unmarshal([]byte(raw), &want)
+		if err != nil {
 			t.Fatal(err)
 		}
-		wantJson, _ := json.Marshal(want)
-		gotJson, _ := json.Marshal(got.Routing.Rules[i])
-		if string(wantJson) != string(gotJson) {
+		wantJson, err := json.Marshal(want)
+		require.NoError(t, err)
+		gotJson, err := json.Marshal(got.Routing.Rules[i])
+		require.NoError(t, err)
+		if !bytes.Equal(wantJson, gotJson) {
 			t.Errorf("rule %d changed:\nwant %s\ngot  %s", i, wantJson, gotJson)
 		}
 	}

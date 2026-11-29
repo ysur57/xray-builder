@@ -1,9 +1,15 @@
-package commands
+package commands_test
 
-import "testing"
+import (
+	"testing"
+
+	commands "xray-builder/domain/commands/bash"
+)
 
 func TestValidFromStdOut(t *testing.T) {
-	result, err := fromStdOut("PrivateKey: uHMCmvXiUFxdniESpk_lZHwnpkxNxeqjPAdPgKhNWo\nPassword: 2M_r3tjVelo8SGo2zaWOjGeMkHkDFO9TxtDeMIoa2ns\nHash32: 7s8O-YBq1hon4rKk-8zbsEo2EBsQjMCjzfGAfGUItvo")
+	t.Parallel()
+
+	result, err := commands.FromStdOut("PrivateKey: uHMCmvXiUFxdniESpk_lZHwnpkxNxeqjPAdPgKhNWo\nPassword: 2M_r3tjVelo8SGo2zaWOjGeMkHkDFO9TxtDeMIoa2ns\nHash32: 7s8O-YBq1hon4rKk-8zbsEo2EBsQjMCjzfGAfGUItvo") //nolint: revive
 	if err != nil {
 		t.Error("Invalid response, expected no errors")
 	}
@@ -16,7 +22,9 @@ func TestValidFromStdOut(t *testing.T) {
 }
 
 func TestInvalidStdOut(t *testing.T) {
-	result, err := fromStdOut("joajpajospajasposadjo\n")
+	t.Parallel()
+
+	result, err := commands.FromStdOut("joajpajospajasposadjo\n")
 	if err == nil {
 		t.Error("Expected error got response")
 	}

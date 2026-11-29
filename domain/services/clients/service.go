@@ -1,28 +1,41 @@
 package impl
 
 import (
+	"context"
+	"fmt"
+
 	"xray-builder/domain/services/osservice"
 	"xray-builder/internal"
 	"xray-builder/models"
 )
 
 type ClientCfgServiceImpl struct {
-	configsDirectory string
 	svc              osservice.OsService
+	configsDirectory string
 }
 
-func (b *ClientCfgServiceImpl) CreateClient(comment string, network string) (*models.Client, error) {
-	shortId, err := b.svc.GenerateShortId()
+func (b *ClientCfgServiceImpl) CreateClient(ctx context.Context, comment, network string) (*models.Client, error) {
+	shortId, err := b.svc.GenerateShortId(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("b.svc.GenerateShortId: %w", err)
 	}
+
 	return models.NewClient(*shortId, comment, network), nil
 }
 
-func (b *ClientCfgServiceImpl) CreateClientConfig(serverName string, client *models.Client, keyPair *models.KeyPair, serverStreamSettings *models.StreamSettingsObject) (*models.ClientConfig, error) {
+func (b *ClientCfgServiceImpl) CreateClientConfig(
+	ctx context.Context,
+	serverName string,
+	client *models.Client,
+	keyPair *models.KeyPair,
+	serverStreamSettings *models.StreamSettingsObject,
+) (*models.ClientConfig, error) {
 	clientConfig := models.ClientConfig{}
-	internal.ReadJson(b.configsDirectory+"/client.template.json", &clientConfig)
-	serverAddr, _ := b.svc.GetServerAddr()
+	err := internal.ReadJson(b.configsDirectory+"/client.template.json", &clientConfig)
+	if err != nil {
+		return nil, fmt.Errorf("internal.ReadJson: %w", err)
+	}
+	serverAddr, _ := b.svc.GetServerAddr(ctx)
 	first := clientConfig.FirstOutbound()
 
 	flow := "xtls-rprx-vision"
@@ -33,7 +46,7 @@ func (b *ClientCfgServiceImpl) CreateClientConfig(serverName string, client *mod
 	vnext := make([]models.ClientVnext, 1)
 	vnext[0] = models.ClientVnext{
 		Address: serverAddr,
-		Port:    443,
+		Port:    443, //nolint:mnd
 		Users: []models.ClientUser{
 			{
 				Id:         client.Id,

@@ -1,8 +1,11 @@
+//revive:disable:max-public-structs
 package models
 
 import (
 	"fmt"
 	"net/url"
+
+	"github.com/samber/lo"
 )
 
 type ClientConfig struct {
@@ -27,16 +30,16 @@ type Routing struct {
 }
 
 type ClientInbound struct {
-	Listen   string `json:"listen"`
-	Port     int    `json:"port"`
-	Protocol string `json:"protocol"`
 	Settings *struct {
 		UDP bool `json:"udp"`
 	} `json:"settings,omitempty"`
+	Listen   string `json:"listen"`
+	Protocol string `json:"protocol"`
 	Sniffing struct {
-		Enabled      bool     `json:"enabled"`
 		DestOverride []string `json:"destOverride"`
+		Enabled      bool     `json:"enabled"`
 	} `json:"sniffing"`
+	Port int `json:"port"`
 }
 
 type ClientOutbound struct {
@@ -45,25 +48,25 @@ type ClientOutbound struct {
 		Vnext []ClientVnext `json:"vnext"`
 	} `json:"settings,omitempty"`
 	StreamSettings *struct {
-		Network         string `json:"network"`
-		Security        string `json:"security"`
+		XhttpSettings   *XhttpSettingsObject `json:"xhttpSettings,omitempty"`
+		Network         string               `json:"network"`
+		Security        string               `json:"security"`
 		RealitySettings struct {
-			Show        bool   `json:"show"`
 			Fingerprint string `json:"fingerprint"`
 			ServerName  string `json:"serverName"`
 			PublicKey   string `json:"publicKey"`
 			ShortID     string `json:"shortId"`
 			SpiderX     string `json:"spiderX"`
+			Show        bool   `json:"show"`
 		} `json:"realitySettings"`
-		XhttpSettings *XhttpSettingsObject `json:"xhttpSettings,omitempty"`
 	} `json:"streamSettings,omitempty"`
 	Tag string `json:"tag"`
 }
 
 type ClientVnext struct {
 	Address string       `json:"address"`
-	Port    int          `json:"port"`
 	Users   []ClientUser `json:"users"`
+	Port    int          `json:"port"`
 }
 
 type ClientUser struct {
@@ -117,6 +120,7 @@ func (outbound *ClientOutbound) vlessLink() url.URL {
 	}
 
 	link.RawQuery = query.Encode()
+
 	return link
 }
 
@@ -130,7 +134,7 @@ func (outbound *ClientOutbound) addStreamSettingsQueryParamsTo(link *url.URL) {
 		panic("only reality is supported")
 	}
 
-	if len(streamSettings.Network) == 0 {
+	if lo.IsEmpty(streamSettings.Network) {
 		streamSettings.Network = "tcp"
 	}
 
@@ -151,8 +155,8 @@ func (outbound *ClientOutbound) addStreamSettingsQueryParamsTo(link *url.URL) {
 	link.RawQuery = query.Encode()
 }
 
-func addQueryIfNonEmpty(query *url.Values, key string, value string) {
-	if len(value) == 0 {
+func addQueryIfNonEmpty(query *url.Values, key, value string) {
+	if lo.IsEmpty(value) {
 		return
 	}
 

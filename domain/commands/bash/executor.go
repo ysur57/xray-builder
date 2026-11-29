@@ -2,11 +2,13 @@ package commands
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
+
 	"xray-builder/models"
 )
 
@@ -16,45 +18,54 @@ type BashCmdExecutor struct {
 	verbose bool
 }
 
-func (b *BashCmdExecutor) GenerateKeyPair() (*models.KeyPair, error) {
-	out, stderr, err := b.Shell("xray x25519")
+type CmdOutput struct {
+	stdOut string
+	stdErr string
+}
+
+func (b *BashCmdExecutor) GenerateKeyPair(ctx context.Context) (*models.KeyPair, error) {
+	out, err := b.Shell(ctx, "xray x25519")
 	if err != nil {
-		return nil, errors.New(stderr)
+		return nil, errors.New(out.stdErr)
 	}
-	keyPair, err := fromStdOut(out)
+	keyPair, err := FromStdOut(out.stdOut)
 	if err != nil {
 		return nil, err
 	}
+
 	return keyPair, nil
 }
 
-func (b *BashCmdExecutor) GenerateShortId() (*string, error) {
-	out, _, err := b.Shell("openssl rand -hex 8")
+func (b *BashCmdExecutor) GenerateShortId(ctx context.Context) (*string, error) {
+	out, err := b.Shell(ctx, "openssl rand -hex 8")
 	if err != nil {
 		return nil, err
 	}
-	result := strings.TrimSuffix(out, "\n")
+	result := strings.TrimSuffix(out.stdOut, "\n")
+
 	return &result, nil
 }
 
-func (b *BashCmdExecutor) GetServerAddr() (*string, error) {
-	out, _, err := b.Shell("hostname -I")
+func (b *BashCmdExecutor) GetServerAddr(ctx context.Context) (*string, error) {
+	out, err := b.Shell(ctx, "hostname -I")
 	if err != nil {
 		return nil, err
 	}
-	result := strings.Split(out, " ")[0]
+	result, _, _ := strings.Cut(out.stdOut, " ")
+
 	return &result, nil
 }
 
-func (b *BashCmdExecutor) RestartXray() error {
-	_, _, err := b.Shell("systemctl restart xray")
+func (b *BashCmdExecutor) RestartXray(ctx context.Context) error {
+	_, err := b.Shell(ctx, "systemctl restart xray")
+
 	return err
 }
 
-func (b *BashCmdExecutor) Shell(command string) (string, string, error) {
+func (b *BashCmdExecutor) Shell(ctx context.Context, command string) (CmdOutput, error) {
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
-	cmd := exec.Command(ShellPath, "-c", command)
+	cmd := exec.CommandContext(ctx, ShellPath, "-c", command)
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
@@ -63,7 +74,11 @@ func (b *BashCmdExecutor) Shell(command string) (string, string, error) {
 		fmt.Fprintf(os.Stderr, "command %q: %v\n", command, err)
 	}
 
-	return stdout.String(), stderr.String(), err
+	if err != nil {
+		return CmdOutput{stdOut: stdout.String(), stdErr: stderr.String()}, fmt.Errorf("cmd.Run: %w", err)
+	}
+
+	return CmdOutput{stdOut: stdout.String(), stdErr: stderr.String()}, nil
 }
 
 func New(verbose bool) *BashCmdExecutor {

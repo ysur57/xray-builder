@@ -1,11 +1,15 @@
-package models
+package models_test
 
 import (
 	_ "embed"
 	"encoding/json"
 	"strings"
 	"testing"
+
 	"xray-builder/internal"
+	"xray-builder/models"
+
+	"github.com/stretchr/testify/require"
 )
 
 //go:embed fixtures/client-outbound.json
@@ -14,13 +18,17 @@ var clientTest []byte
 //go:embed fixtures/client-outbound-xhttp.json
 var clientXhttpTest []byte
 
-const ExpectedLink = "vless://4bdb184f-263d-47ce-8a68-c3267278a078@127.0.0.1:443?encryption=none&flow=xtls-rprx-vision&fp=firefox&pbk=some-publicKey&security=reality&sid=server-short-id-for-this-user&sni=www.gggg.com&spx=%2F&type=tcp#reality-tcp"
-
-const ExpectedXhttpLink = "vless://4bdb184f-263d-47ce-8a68-c3267278a078@127.0.0.1:443?encryption=none&fp=firefox&path=%2Fxh&pbk=some-publicKey&security=reality&sid=some-short-id&sni=www.microsoft.com&type=xhttp#reality-xhttp"
+const (
+	ExpectedLink      = "vless://4bdb184f-263d-47ce-8a68-c3267278a078@127.0.0.1:443?encryption=none&flow=xtls-rprx-vision&fp=firefox&pbk=some-publicKey&security=reality&sid=server-short-id-for-this-user&sni=www.gggg.com&spx=%2F&type=tcp#reality-tcp" //nolint: revive, lll
+	ExpectedXhttpLink = "vless://4bdb184f-263d-47ce-8a68-c3267278a078@127.0.0.1:443?encryption=none&fp=firefox&path=%2Fxh&pbk=some-publicKey&security=reality&sid=some-short-id&sni=www.microsoft.com&type=xhttp#reality-xhttp"                           //nolint: revive, lll
+)
 
 func TestShareLink(t *testing.T) {
-	var outbound ClientOutbound
-	json.Unmarshal(clientTest, &outbound)
+	t.Parallel()
+
+	var outbound models.ClientOutbound
+	err := json.Unmarshal(clientTest, &outbound)
+	require.NoError(t, err)
 
 	link := outbound.ShareLink("server-short-id-for-this-user")
 	t.Log(link.String())
@@ -31,8 +39,11 @@ func TestShareLink(t *testing.T) {
 }
 
 func TestShareLinkXhttp(t *testing.T) {
-	var outbound ClientOutbound
-	json.Unmarshal(clientXhttpTest, &outbound)
+	t.Parallel()
+
+	var outbound models.ClientOutbound
+	err := json.Unmarshal(clientXhttpTest, &outbound)
+	require.NoError(t, err)
 
 	link := outbound.ShareLink("some-short-id")
 	t.Log(link.String())
@@ -43,8 +54,11 @@ func TestShareLinkXhttp(t *testing.T) {
 }
 
 func TestClientTemplateUsesFirefoxFingerprint(t *testing.T) {
-	var config ClientConfig
-	if err := internal.ReadJson("../configs/client.template.json", &config); err != nil {
+	t.Parallel()
+
+	var config models.ClientConfig
+	err := internal.ReadJson("../configs/client.template.json", &config)
+	if err != nil {
 		t.Fatalf("read client template: %v", err)
 	}
 

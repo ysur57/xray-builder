@@ -2,13 +2,14 @@ package commands
 
 import (
 	"strings"
+
 	"xray-builder/domain/services/osservice"
 	"xray-builder/models"
 )
 
-func fromStdOut(value string) (*models.KeyPair, error) {
+func FromStdOut(value string) (*models.KeyPair, error) {
 	values := strings.Split(strings.TrimSuffix(value, "\n"), "\n")
-	if len(values) < 2 {
+	if len(values) < 2 { //nolint:mnd
 		return nil, &osservice.KeyPairServiceError{Type: osservice.InvalidResponse}
 	}
 	private, public := values[0], values[1]
@@ -17,6 +18,7 @@ func fromStdOut(value string) (*models.KeyPair, error) {
 	}
 	private = removePrefix(private)
 	public = removePrefix(public)
+
 	return models.NewKeyPair(public, private), nil
 }
 

@@ -1,55 +1,82 @@
 package linux
 
 import (
+	"context"
+	"fmt"
 	"os/user"
-	commands "xray-builder/domain/commands"
+
+	"xray-builder/domain/commands"
 	"xray-builder/internal"
 	"xray-builder/models"
 )
 
 type LinuxOsService struct {
+	executor        commands.CmdExecutor
 	XrayConfigPath  string
 	XrayKeypairPath string
-	executor        commands.CmdExecutor
 }
 
-func (s *LinuxOsService) GenerateKeyPair() (*models.KeyPair, error) {
-	return s.executor.GenerateKeyPair()
+func (s *LinuxOsService) GenerateKeyPair(ctx context.Context) (*models.KeyPair, error) {
+	keyPair, err := s.executor.GenerateKeyPair(ctx)
+	if err != nil {
+		return keyPair, fmt.Errorf("s.executor.GenerateKeyPair: %w", err)
+	}
+
+	return keyPair, nil
 }
 
-func (s *LinuxOsService) GetServerAddr() (string, error) {
-	addr, err := s.executor.GetServerAddr()
+func (s *LinuxOsService) GetServerAddr(ctx context.Context) (string, error) {
+	addr, err := s.executor.GetServerAddr(ctx)
+
 	return internal.DerefString(addr), err
 }
 
-func (s *LinuxOsService) GenerateShortId() (*string, error) {
-	return s.executor.GenerateShortId()
+func (s *LinuxOsService) GenerateShortId(ctx context.Context) (*string, error) {
+	shortID, err := s.executor.GenerateShortId(ctx)
+	if err != nil {
+		return shortID, fmt.Errorf("s.executor.GenerateShortId: %w", err)
+	}
+
+	return shortID, nil
 }
 
 func (s *LinuxOsService) WriteServerConfig(serverConfig *models.ServerConfig) error {
-	return internal.WriteToFile(s.XrayConfigPath, &serverConfig)
-}
-
-func (s *LinuxOsService) SaveKeyPair(pair *models.KeyPair) error {
-	if err := internal.WriteToFile(s.XrayKeypairPath, &pair); err != nil {
-		return err
+	err := internal.WriteToFile(s.XrayConfigPath, &serverConfig)
+	if err != nil {
+		return fmt.Errorf("internal.WriteToFile: %w", err)
 	}
+
 	return nil
 }
 
-func (s *LinuxOsService) RestartXray() error {
-	return s.executor.RestartXray()
+func (s *LinuxOsService) SaveKeyPair(pair *models.KeyPair) error {
+	err := internal.WriteToFile(s.XrayKeypairPath, &pair)
+	if err != nil {
+		return fmt.Errorf("internal.WriteToFile: %w", err)
+	}
+
+	return nil
 }
 
-func (s *LinuxOsService) IsSuperUser() (bool, error) {
+func (s *LinuxOsService) RestartXray(ctx context.Context) error {
+	err := s.executor.RestartXray(ctx)
+	if err != nil {
+		return fmt.Errorf("s.executor.RestartXray: %w", err)
+	}
+
+	return nil
+}
+
+func (s *LinuxOsService) IsSuperUser() (bool, error) { //revive:disable:unused-receiver
 	currentUser, err := user.Current()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("os/user.Current: %w", err)
 	}
+
 	return currentUser.Username == "root", nil
 }
 
-func New(xrayConfigPath string, xrayKeypairPath string, executor commands.CmdExecutor) *LinuxOsService {
+func New(xrayConfigPath, xrayKeypairPath string, executor commands.CmdExecutor) *LinuxOsService {
 	return &LinuxOsService{
 		XrayConfigPath:  xrayConfigPath,
 		XrayKeypairPath: xrayKeypairPath,

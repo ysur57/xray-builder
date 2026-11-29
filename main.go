@@ -1,56 +1,84 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"os"
 	"strings"
+	"time"
+
+	"xray-builder/internal"
 	"xray-builder/models"
-	"xray-builder/qr"
 
 	bashexecutor "xray-builder/domain/commands/bash"
 	clientservice "xray-builder/domain/services/clients"
 	"xray-builder/domain/services/osservice"
-	linuxService "xray-builder/domain/services/osservice/linux"
-	serverservice "xray-builder/domain/services/server"
+	linuxService "xray-builder/domain/services/osservice/linux" //nolint: revive // TODO: remove
 
 	"github.com/alexflint/go-arg"
 	"github.com/samber/lo"
+	"github.com/skip2/go-qrcode"
 )
 
 func sudoMaybeRequired() {
 	fmt.Fprintln(os.Stderr, "You may need to run this command with sudo.")
 }
 
-func failUsage(parser *arg.Parser, err error) {
+func renderUsage(parser *arg.Parser, err error) {
 	parser.WriteUsage(os.Stderr)
 	fmt.Fprintln(os.Stderr, "error:", err)
-	os.Exit(2)
 }
 
 func main() {
+	err := run()
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+}
+
+func run() error { //nolint: revive
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
 	var args models.Args
 	argParser, err := arg.NewParser(arg.Config{}, &args)
 	if err != nil {
-		log.Fatalln(err)
+		return fmt.Errorf("arg.NewParser: %w", err)
 	}
-	if err = argParser.Parse(os.Args[1:]); err == arg.ErrHelp {
-		argParser.WriteHelp(os.Stdout)
-		return
-	} else if err != nil {
-		failUsage(argParser, err)
+
+	err = argParser.Parse(os.Args[1:])
+	if err != nil {
+		if errors.Is(err, arg.ErrHelp) {
+			argParser.WriteHelp(os.Stdout)
+
+			return fmt.Errorf("argParser.Parse: %w", err)
+		}
+		renderUsage(argParser, err)
+
+		return fmt.Errorf("argParser.Parse: %w", err)
 	}
-	if err := args.Validate(); err != nil {
-		failUsage(argParser, err)
+
+	err = args.Validate()
+	if err != nil {
+		renderUsage(argParser, err)
+
+		return fmt.Errorf("args.Validate: %w", err)
 	}
 
 	cmdExecutor := bashexecutor.New(args.Verbose)
-	osService := linuxService.New(args.XrayConfigPath, args.XrayKeypairPath, cmdExecutor)
+	osService := linuxService.New(
+		args.XrayConfigPath,
+		args.XrayKeypairPath,
+		cmdExecutor,
+	)
 	isSuperUser, err := osService.IsSuperUser()
 	if err != nil {
-		log.Fatalln(err)
+		return fmt.Errorf("osService.IsSuperUser: %w", err)
 	}
 
 	if args.Setup != nil {
@@ -58,163 +86,251 @@ func main() {
 			sudoMaybeRequired()
 		}
 
-		Setup(osService, args.Setup, &args.MutationArgs)
-		return
+		err := Setup(ctx, osService, args.Setup, &args.MutationArgs)
+		if err != nil {
+			return err
+		}
+
+		return nil
 	}
 
 	if args.UserList != nil {
-		ListClients(osService, args.UserList)
-		return
+		err := ListClients(osService, args.UserList)
+		if err != nil {
+			return err
+		}
+
+		return nil
 	}
 
-	if lo.IsNotEmpty(args.User) {
-		if args.Add != nil {
-			if !isSuperUser && !args.DryRun {
-				sudoMaybeRequired()
-			}
+	if lo.IsEmpty(args.User) {
+		argParser.WriteHelp(log.Writer())
 
-			AddClient(osService, args.User, &args.MutationArgs)
-			return
+		return nil
+	}
+
+	if args.Add != nil {
+		if !isSuperUser && !args.DryRun {
+			sudoMaybeRequired()
 		}
 
-		if args.Remove != nil {
-			if !isSuperUser && !args.DryRun {
-				sudoMaybeRequired()
-			}
-
-			RemoveClient(osService, args.User, &args.MutationArgs)
-			return
+		err := AddClient(ctx, osService, args.User, &args.MutationArgs)
+		if err != nil {
+			return err
 		}
 
-		if args.Disable != nil {
-			if !isSuperUser && !args.DryRun {
-				sudoMaybeRequired()
-			}
+		return nil
+	}
 
-			ToggleClientEnabled(osService, args.User, false, &args.MutationArgs)
-			return
+	if args.Remove != nil {
+		if !isSuperUser && !args.DryRun {
+			sudoMaybeRequired()
 		}
 
-		if args.Enable != nil {
-			if !isSuperUser && !args.DryRun {
-				sudoMaybeRequired()
-			}
-
-			ToggleClientEnabled(osService, args.User, true, &args.MutationArgs)
-			return
+		err := RemoveClient(ctx, osService, args.User, &args.MutationArgs)
+		if err != nil {
+			return err
 		}
 
-		if args.Share != nil {
-			Share(osService, args.User, args.Share)
-			return
+		return nil
+	}
+
+	if args.Disable != nil {
+		if !isSuperUser && !args.DryRun {
+			sudoMaybeRequired()
 		}
+
+		err := ToggleClientEnabled(ctx, osService, args.User, false, &args.MutationArgs)
+		if err != nil {
+			return err
+		}
+
+		return nil
+	}
+
+	if args.Enable != nil {
+		if !isSuperUser && !args.DryRun {
+			sudoMaybeRequired()
+		}
+
+		err := ToggleClientEnabled(ctx, osService, args.User, true, &args.MutationArgs)
+		if err != nil {
+			return err
+		}
+
+		return nil
+	}
+
+	if args.Share != nil {
+		err := Share(ctx, osService, args.User, args.Share)
+		if err != nil {
+			return err
+		}
+
+		return nil
 	}
 
 	argParser.WriteHelp(log.Writer())
+
+	return errors.New("unknown cmd")
 }
 
-func Share(osService *linuxService.LinuxOsService, comment string, args *models.ShareArgs) {
-	serverService := serverservice.New()
-	serverConfig, err := serverService.ReadConfig(osService.XrayConfigPath)
-
+func Share( //nolint:revive
+	ctx context.Context,
+	osService *linuxService.LinuxOsService,
+	comment string,
+	args *models.ShareArgs,
+) error {
+	serverConfig, err := models.ReadConfig(osService.XrayConfigPath)
 	if err != nil {
-		log.Fatalln(err)
+		return fmt.Errorf("models.ReadConfig: %w", err)
 	}
 
-	client := serverService.GetUser(serverConfig, comment)
-	if client == nil {
-		log.Fatalln("user not found")
-		return
+	client, err := serverConfig.GetUser(comment)
+	if err != nil {
+		return fmt.Errorf("cfg.GetUser: %w", err)
 	}
 
-	keyPair, err := serverService.ReadKeyPair(osService.XrayKeypairPath)
+	keyPair, err := models.ReadKeyPair(osService.XrayKeypairPath)
 	if err != nil {
-		log.Fatalln(err)
+		return fmt.Errorf("models.ReadKeyPair: %w", err)
 	}
 
 	clientService := clientservice.New(osService)
-	clientConfig, err := clientService.CreateClientConfig(serverConfig.ServerName(), client, keyPair, &serverConfig.FirstInbound().StreamSettings)
+	clientConfig, err := clientService.CreateClientConfig(
+		ctx,
+		serverConfig.ServerName(),
+		client,
+		keyPair,
+		&serverConfig.FirstInbound().StreamSettings,
+	)
 	if err != nil {
-		log.Fatalln(err)
+		return fmt.Errorf("clientService.CreateClientConfig: %w", err)
 	}
 
 	switch args.Format {
 	case "link", "qr":
-		name, err := serverService.ReadName()
+		err := renderClientsAsText(args, clientConfig, serverConfig, client)
 		if err != nil {
-			log.Fatalln("read share name:", err)
-			return
+			return fmt.Errorf("renderClientsAsText: %w", err)
 		}
-		link := clientConfig.FirstOutbound().ShareLink(client.ShortId)
-		if name != "" {
-			link.Fragment = name
-		}
-		if args.Format == "qr" {
-			qr.RenderString(link.String(), false)
-		} else {
-			fmt.Println(link.String())
-		}
-
 	case "json":
-		result, _ := json.MarshalIndent(clientConfig, "", "    ")
-		fmt.Println(string(result))
+		err := renderClientAsJson(serverConfig)
+		if err != nil {
+			return fmt.Errorf("renderClientAsJson: %w", err)
+		}
+	default:
+		return fmt.Errorf("unknown type: %s", args.Format)
 	}
+
+	return nil
 }
 
-func Setup(osService *linuxService.LinuxOsService, args *models.SetupArgs, options *models.MutationArgs) {
-	serverService := serverservice.New()
-
-	cfg, err := serverService.ReadConfig("")
+func renderClientsAsText(
+	args *models.ShareArgs,
+	clientCfg *models.ClientConfig,
+	serverCfg *models.ServerConfig,
+	client *models.Client,
+) error {
+	name, err := serverCfg.ReadName()
 	if err != nil {
-		log.Fatalln(err)
+		return fmt.Errorf("cfg.ReadName: %w", err)
+	}
+	link := clientCfg.FirstOutbound().ShareLink(client.ShortId)
+	if name != "" {
+		link.Fragment = name
+	}
+	if args.Format == "qr" {
+		err := RenderString(link.String())
+		if err != nil {
+			return fmt.Errorf("qr.RenderString: %w", err)
+		}
+
+		return nil
+	}
+	fmt.Println(link.String())
+
+	return nil
+}
+
+func renderClientAsJson(config *models.ServerConfig) error {
+	result, err := json.MarshalIndent(config, "", "    ")
+	if err != nil {
+		return fmt.Errorf("json.MarshalIndent: %w", err)
+	}
+	fmt.Println(string(result))
+
+	return nil
+}
+
+func Setup(
+	ctx context.Context,
+	osService *linuxService.LinuxOsService,
+	args *models.SetupArgs,
+	options *models.MutationArgs,
+) error {
+	cfg, err := models.NewEmptyConfig(internal.ResolveConfigPath())
+	if err != nil {
+		return fmt.Errorf("models.NewEmptyConfig: %w", err)
 	}
 	if options.DryRun {
 		fmt.Printf("would configure Xray for destination %q\n", args.Destination)
-		return
+
+		return nil
 	}
 
-	keyPair, err := osService.GenerateKeyPair()
+	keyPair, err := osService.GenerateKeyPair(ctx)
 	if err != nil {
-		log.Fatalln("GenerateKeyPair", err)
+		return fmt.Errorf("osService.GenerateKeyPair: %w", err)
 	}
 
 	err = osService.SaveKeyPair(keyPair)
 	if err != nil {
-		log.Fatalln("SaveKeyPair", err)
+		return fmt.Errorf("osService.SaveKeyPair: %w", err)
 	}
 
-	serverService.SetupServer(cfg, keyPair, args.Destination)
-	if err = applyServerConfig(osService, cfg, options); err != nil {
-		log.Fatalln(err)
+	cfg.SetupServer(keyPair, args.Destination)
+	err = applyServerConfig(ctx, osService, cfg, options)
+	if err != nil {
+		return fmt.Errorf("applyServerConfig: %w", err)
 	}
+
+	return nil
 }
 
-func AddClient(osService *linuxService.LinuxOsService, comment string, options *models.MutationArgs) {
-	clientService := clientservice.New(osService)
-	serverService := serverservice.New()
-	serverConfig, err := serverService.ReadConfig(osService.XrayConfigPath)
+func AddClient(
+	ctx context.Context,
+	osService *linuxService.LinuxOsService,
+	comment string,
+	options *models.MutationArgs,
+) error {
+	cfg, err := models.ReadConfig(osService.XrayConfigPath)
 	if err != nil {
-		log.Fatalln(err)
+		return fmt.Errorf("models.ReadConfig: %w", err)
 	}
 
-	if serverService.GetUser(serverConfig, comment) != nil {
-		log.Fatalln("user already exists")
+	_, err = cfg.GetUser(comment)
+	if err != nil {
+		return fmt.Errorf("cfg.GetUser: %w", err)
 	}
+
 	if options.DryRun {
 		fmt.Printf("would add user %q\n", comment)
-		return
+
+		return nil
 	}
 
-	network := serverConfig.FirstInbound().StreamSettings.Network
-	client, err := clientService.CreateClient(comment, network)
+	clientService := clientservice.New(osService)
+	network := cfg.FirstInbound().StreamSettings.Network
+	client, err := clientService.CreateClient(ctx, comment, network)
 	if err != nil {
-		log.Fatalln(err)
+		return fmt.Errorf("clientService.CreateClient: %w", err)
 	}
-	serverService.AppendClient(serverConfig, client)
+	cfg.AppendClient(client)
 
-	err = applyServerConfig(osService, serverConfig, options)
+	err = applyServerConfig(ctx, osService, cfg, options)
 	if err != nil {
-		log.Fatalln(err)
+		return fmt.Errorf("applyServerConfig: %w", err)
 	}
 
 	if options.NoRestart {
@@ -222,23 +338,27 @@ func AddClient(osService *linuxService.LinuxOsService, comment string, options *
 	} else {
 		fmt.Println("xray restarted")
 	}
+
+	return nil
 }
 
-func ListClients(osService *linuxService.LinuxOsService, args *models.UsersArgs) {
-	serverService := serverservice.New()
-	cfg, err := serverService.ReadConfig(osService.XrayConfigPath)
+func ListClients(osService *linuxService.LinuxOsService, args *models.UsersArgs) error {
+	cfg, err := models.ReadConfig(osService.XrayConfigPath)
 	if err != nil {
-		log.Fatalln(err)
+		return fmt.Errorf("models.ReadConfig: %w", err)
 	}
 
-	if err := writeClients(os.Stdout, cfg, args.JSON); err != nil {
-		log.Fatalln(err)
+	err = renderClients(os.Stdout, cfg, args.JSON)
+	if err != nil {
+		return fmt.Errorf("writeClients: %w", err)
 	}
+
+	return nil
 }
 
-func writeClients(output io.Writer, cfg *models.ServerConfig, asJSON bool) error {
+func renderClients(output io.Writer, cfg *models.ServerConfig, asJSON bool) error { //nolint: revive
 	if len(cfg.Inbounds) == 0 {
-		return fmt.Errorf("server config has no inbounds")
+		return errors.New("server config has no inbounds")
 	}
 	users := cfg.FirstInbound().Settings.Clients
 	if asJSON {
@@ -255,25 +375,38 @@ func writeClients(output io.Writer, cfg *models.ServerConfig, asJSON bool) error
 				Enabled: lo.Contains(cfg.FirstInbound().StreamSettings.RealitySettings.ShortIds, user.ShortId),
 			})
 		}
-		return json.NewEncoder(output).Encode(result)
+		err := json.NewEncoder(output).Encode(result)
+		if err != nil {
+			return fmt.Errorf("couldn't encode result: %w", err)
+		}
+
+		return nil
 	}
 
 	comments := lo.Map(users, func(u models.Client, _ int) string { return u.Comment })
 	_, err := fmt.Fprintln(output, strings.Join(comments, "\n"))
-	return err
-}
-
-func ToggleClientEnabled(osService *linuxService.LinuxOsService, comment string, isEnabled bool, options *models.MutationArgs) {
-	serverService := serverservice.New()
-	cfg, err := serverService.ReadConfig(osService.XrayConfigPath)
 	if err != nil {
-		log.Fatalln(err)
+		return fmt.Errorf("couldn't write output %w", err)
 	}
 
-	user := serverService.ToggleUserEnabled(cfg, comment, isEnabled)
+	return nil
+}
+
+func ToggleClientEnabled( //nolint: revive
+	ctx context.Context,
+	osService *linuxService.LinuxOsService,
+	comment string,
+	isEnabled bool,
+	options *models.MutationArgs,
+) error {
+	cfg, err := models.ReadConfig(osService.XrayConfigPath)
+	if err != nil {
+		return fmt.Errorf("models.ReadConfig: %w", err)
+	}
+
+	user, err := cfg.ToggleUserEnabled(comment, isEnabled)
 	if user == nil {
-		log.Fatalln("user not found")
-		return
+		return fmt.Errorf("cfg.ToggleUserEnabled: %w", err)
 	}
 	if options.DryRun {
 		action := "disable"
@@ -281,52 +414,85 @@ func ToggleClientEnabled(osService *linuxService.LinuxOsService, comment string,
 			action = "enable"
 		}
 		fmt.Printf("would %s user %q\n", action, comment)
-		return
+
+		return nil
 	}
 
-	err = applyServerConfig(osService, cfg, options)
+	err = applyServerConfig(ctx, osService, cfg, options)
 	if err != nil {
-		log.Fatalln(err)
+		return fmt.Errorf("applyServerConfig: %w", err)
 	}
+
+	return nil
 }
 
-func RemoveClient(osService *linuxService.LinuxOsService, comment string, options *models.MutationArgs) {
-	serverService := serverservice.New()
-	cfg, err := serverService.ReadConfig(osService.XrayConfigPath)
+func RemoveClient(
+	ctx context.Context,
+	osService *linuxService.LinuxOsService,
+	comment string,
+	options *models.MutationArgs,
+) error {
+	cfg, err := models.ReadConfig(osService.XrayConfigPath)
 	if err != nil {
-		log.Fatalln(err)
+		return fmt.Errorf("model.ReadConfig: %w", err)
 	}
 
-	user := serverService.RemoveUser(cfg, comment)
-	if user == nil {
-		log.Fatalln("user not found")
-		return
+	user, err := cfg.RemoveUser(comment)
+	if user != nil {
+		return fmt.Errorf("cfg.RemoveUser: %w", err)
 	}
+
 	if options.DryRun {
 		fmt.Printf("would remove user %q\n", comment)
-		return
+
+		return nil
 	}
 
-	err = applyServerConfig(osService, cfg, options)
+	err = applyServerConfig(ctx, osService, cfg, options)
 	if err != nil {
-		log.Fatalln(err)
+		return fmt.Errorf("applyServerConfig: %w", err)
 	}
 
-	userJson, _ := json.MarshalIndent(user, "", "    ")
+	userJson, err := json.MarshalIndent(user, "", "    ")
+	if err != nil {
+		return fmt.Errorf("json.MarshalIndent: %w", err)
+	}
+
 	fmt.Println(string(userJson))
+
+	return nil
 }
 
-func applyServerConfig(service osservice.OsService, cfg *models.ServerConfig, options *models.MutationArgs) error {
+func applyServerConfig(
+	ctx context.Context,
+	service osservice.OsService,
+	cfg *models.ServerConfig,
+	options *models.MutationArgs,
+) error {
 	if options.DryRun {
 		return nil
 	}
-	if err := service.WriteServerConfig(cfg); err != nil {
+	err := service.WriteServerConfig(cfg)
+	if err != nil {
 		return fmt.Errorf("write server config: %w", err)
 	}
 	if !options.NoRestart {
-		if err := service.RestartXray(); err != nil {
+		err := service.RestartXray(ctx)
+		if err != nil {
 			return fmt.Errorf("server config saved, but Xray restart failed: %w", err)
 		}
 	}
+
+	return nil
+}
+
+// RenderString print qr in stdout.
+func RenderString(s string) error {
+	q, err := qrcode.New(s, qrcode.Medium)
+	if err != nil {
+		return fmt.Errorf("qrcode.New: %w", err)
+	}
+	fmt.Println(q.ToSmallString(false))
+
 	return nil
 }

@@ -1,10 +1,14 @@
 package commands
 
-import "xray-builder/models"
+import (
+	"context"
+
+	"xray-builder/models"
+)
 
 type CmdExecutor interface {
-	GenerateKeyPair() (*models.KeyPair, error)
-	GenerateShortId() (*string, error)
-	GetServerAddr() (*string, error)
-	RestartXray() error
+	GenerateKeyPair(ctx context.Context) (*models.KeyPair, error)
+	GenerateShortId(ctx context.Context) (*string, error)
+	GetServerAddr(ctx context.Context) (*string, error)
+	RestartXray(ctx context.Context) error
 }

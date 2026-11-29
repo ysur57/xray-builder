@@ -43,9 +43,11 @@ sudo systemctl restart xray
 
 Commands exit with `0` on success, `1` on operational failure, and `2` on invalid arguments. Diagnostics go to stderr.
 
-Run the checks with:
+Build locally and run the checks with:
 
 ```sh
-go test ./...
-go vet ./...
+make
+make check
 ```
+
+The local binary is written to `./xray-builder`. Use `make run ARGS="--help"` to run from source, `sudo make install` to install the binary and templates using `install.sh`, and `make help` to list all targets.

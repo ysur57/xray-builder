@@ -31,3 +31,5 @@ xray-builder
 /config*.json
 /keypair*.json
 /server*.json
+
+.env

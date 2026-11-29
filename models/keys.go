@@ -5,7 +5,7 @@ type KeyPair struct {
 	Private string
 }
 
-func NewKeyPair(pub string, private string) *KeyPair {
+func NewKeyPair(pub, private string) *KeyPair {
 	return &KeyPair{
 		Pub:     pub,
 		Private: private,
