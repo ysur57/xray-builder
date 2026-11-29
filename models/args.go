@@ -63,5 +63,5 @@ func (a *Args) Validate() error { //nolint: revive
 }
 
 func (*Args) Description() string {
-	return "Configure xray-core and manage users.\nhttps://github.com/ysur67/xray-builder\n"
+	return "Configure xray-core and manage users.\nhttps://github.com/ysur57/xray-builder\n"
 }

@@ -11,11 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"xray-builder/internal"
 	"xray-builder/internal/linux"
+	"xray-builder/internal/servercfg"
 	"xray-builder/models"
-
-	clientservice "xray-builder/domain/services/clients"
 
 	"github.com/alexflint/go-arg"
 	"github.com/samber/lo"
@@ -178,9 +176,9 @@ func Share( //nolint:revive
 	comment string,
 	args *models.ShareArgs,
 ) error {
-	serverConfig, err := models.ReadConfig(host.XrayConfigPath)
+	serverConfig, err := host.ReadConfig()
 	if err != nil {
-		return fmt.Errorf("models.ReadConfig: %w", err)
+		return fmt.Errorf("host.ReadConfig: %w", err)
 	}
 
 	client, err := serverConfig.GetUser(comment)
@@ -188,13 +186,12 @@ func Share( //nolint:revive
 		return fmt.Errorf("cfg.GetUser: %w", err)
 	}
 
-	keyPair, err := models.ReadKeyPair(host.XrayKeypairPath)
+	keyPair, err := host.ReadKeyPair()
 	if err != nil {
-		return fmt.Errorf("models.ReadKeyPair: %w", err)
+		return fmt.Errorf("host.ReadKeyPair: %w", err)
 	}
 
-	clientService := clientservice.New(host)
-	clientConfig, err := clientService.CreateClientConfig(
+	clientConfig, err := host.CreateClientConfig(
 		ctx,
 		serverConfig.ServerName(),
 		client,
@@ -207,7 +204,7 @@ func Share( //nolint:revive
 
 	switch args.Format {
 	case "link", "qr":
-		err := renderClientsAsText(args, clientConfig, serverConfig, client)
+		err := renderClientAsText(args, clientConfig, serverConfig, client)
 		if err != nil {
 			return fmt.Errorf("renderClientsAsText: %w", err)
 		}
@@ -223,11 +220,11 @@ func Share( //nolint:revive
 	return nil
 }
 
-func renderClientsAsText(
+func renderClientAsText(
 	args *models.ShareArgs,
-	clientCfg *models.ClientConfig,
-	serverCfg *models.ServerConfig,
-	client *models.Client,
+	clientCfg *servercfg.ClientConfig,
+	serverCfg *servercfg.ServerConfig,
+	client *servercfg.Client,
 ) error {
 	name, err := serverCfg.ReadName()
 	if err != nil {
@@ -250,7 +247,7 @@ func renderClientsAsText(
 	return nil
 }
 
-func renderClientAsJson(config *models.ServerConfig) error {
+func renderClientAsJson(config *servercfg.ServerConfig) error {
 	result, err := json.MarshalIndent(config, "", "    ")
 	if err != nil {
 		return fmt.Errorf("json.MarshalIndent: %w", err)
@@ -266,7 +263,7 @@ func Setup(
 	args *models.SetupArgs,
 	options *models.MutationArgs,
 ) error {
-	cfg, err := models.NewEmptyConfig(internal.ResolveConfigPath())
+	cfg, err := linux.NewEmptyConfig()
 	if err != nil {
 		return fmt.Errorf("models.NewEmptyConfig: %w", err)
 	}
@@ -301,7 +298,7 @@ func AddClient(
 	comment string,
 	options *models.MutationArgs,
 ) error {
-	cfg, err := models.ReadConfig(host.XrayConfigPath)
+	cfg, err := host.ReadConfig()
 	if err != nil {
 		return fmt.Errorf("models.ReadConfig: %w", err)
 	}
@@ -317,9 +314,8 @@ func AddClient(
 		return nil
 	}
 
-	clientService := clientservice.New(host)
 	network := cfg.FirstInbound().StreamSettings.Network
-	client, err := clientService.CreateClient(ctx, comment, network)
+	client, err := host.CreateClient(ctx, comment, network)
 	if err != nil {
 		return fmt.Errorf("clientService.CreateClient: %w", err)
 	}
@@ -340,9 +336,9 @@ func AddClient(
 }
 
 func ListClients(host *linux.LinuxHost, args *models.UsersArgs) error {
-	cfg, err := models.ReadConfig(host.XrayConfigPath)
+	cfg, err := host.ReadConfig()
 	if err != nil {
-		return fmt.Errorf("models.ReadConfig: %w", err)
+		return fmt.Errorf("host.ReadConfig: %w", err)
 	}
 
 	err = renderClients(os.Stdout, cfg, args.JSON)
@@ -353,7 +349,7 @@ func ListClients(host *linux.LinuxHost, args *models.UsersArgs) error {
 	return nil
 }
 
-func renderClients(output io.Writer, cfg *models.ServerConfig, asJSON bool) error { //nolint: revive
+func renderClients(output io.Writer, cfg *servercfg.ServerConfig, asJSON bool) error { //nolint: revive
 	if len(cfg.Inbounds) == 0 {
 		return errors.New("server config has no inbounds")
 	}
@@ -380,7 +376,7 @@ func renderClients(output io.Writer, cfg *models.ServerConfig, asJSON bool) erro
 		return nil
 	}
 
-	comments := lo.Map(users, func(u models.Client, _ int) string { return u.Comment })
+	comments := lo.Map(users, func(u servercfg.Client, _ int) string { return u.Comment })
 	_, err := fmt.Fprintln(output, strings.Join(comments, "\n"))
 	if err != nil {
 		return fmt.Errorf("couldn't write output %w", err)
@@ -396,9 +392,9 @@ func ToggleClientEnabled( //nolint: revive
 	isEnabled bool,
 	options *models.MutationArgs,
 ) error {
-	cfg, err := models.ReadConfig(host.XrayConfigPath)
+	cfg, err := host.ReadConfig()
 	if err != nil {
-		return fmt.Errorf("models.ReadConfig: %w", err)
+		return fmt.Errorf("host.ReadConfig: %w", err)
 	}
 
 	user, err := cfg.ToggleUserEnabled(comment, isEnabled)
@@ -429,9 +425,9 @@ func RemoveClient(
 	comment string,
 	options *models.MutationArgs,
 ) error {
-	cfg, err := models.ReadConfig(host.XrayConfigPath)
+	cfg, err := host.ReadConfig()
 	if err != nil {
-		return fmt.Errorf("model.ReadConfig: %w", err)
+		return fmt.Errorf("host.ReadConfig: %w", err)
 	}
 
 	user, err := cfg.RemoveUser(comment)

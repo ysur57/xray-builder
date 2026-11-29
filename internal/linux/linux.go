@@ -3,7 +3,6 @@ package linux
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +10,7 @@ import (
 	"os/user"
 	"strings"
 
+	"xray-builder/internal/servercfg"
 	"xray-builder/models"
 )
 
@@ -18,6 +18,8 @@ const (
 	FileModeRead os.FileMode = 0o644
 	ShellPath                = "/usr/bin/sh"
 )
+
+var ErrEmptyPath = errors.New("empty path")
 
 type LinuxHost struct {
 	XrayConfigPath  string
@@ -74,7 +76,7 @@ func (l *LinuxHost) GenerateShortId(ctx context.Context) (*string, error) {
 	return &result, nil
 }
 
-func (l *LinuxHost) WriteServerConfig(serverConfig *models.ServerConfig) error {
+func (l *LinuxHost) WriteServerConfig(serverConfig *servercfg.ServerConfig) error {
 	err := WriteToFile(l.XrayConfigPath, &serverConfig)
 	if err != nil {
 		return err
@@ -131,7 +133,7 @@ func (l *LinuxHost) Shell(ctx context.Context, command string) (CmdOutput, error
 
 func (l *LinuxHost) ApplyServerConfig(
 	ctx context.Context,
-	cfg *models.ServerConfig,
+	cfg *servercfg.ServerConfig,
 	options *models.MutationArgs,
 ) error {
 	if options.DryRun {
@@ -151,39 +153,88 @@ func (l *LinuxHost) ApplyServerConfig(
 	return nil
 }
 
-func WriteToFile[T any](path string, obj *T) error {
-	result, err := json.MarshalIndent(obj, "", "    ")
+func (l *LinuxHost) CreateClientConfig(
+	ctx context.Context,
+	serverName string,
+	client *servercfg.Client,
+	keyPair *models.KeyPair,
+	serverStreamSettings *servercfg.StreamSettingsObject,
+) (*servercfg.ClientConfig, error) {
+	clientConfig := servercfg.ClientConfig{}
+	err := ReadJson(l.XrayConfigPath+"/client.template.json", &clientConfig)
 	if err != nil {
-		return fmt.Errorf("json.MarshalIndent: %w", err)
+		return nil, fmt.Errorf("internal.ReadJson: %w", err)
 	}
-	result = append(result, '\n')
+	serverAddr, _ := l.GetServerAddr(ctx)
+	first := clientConfig.FirstOutbound()
 
-	err = os.WriteFile(path, result, FileModeRead)
-	if err != nil {
-		return fmt.Errorf("os.WriteFile: %w", err)
+	flow := "xtls-rprx-vision"
+	if serverStreamSettings.Network == "xhttp" {
+		flow = ""
 	}
 
-	return nil
+	vnext := make([]servercfg.ClientVnext, 1)
+	vnext[0] = servercfg.ClientVnext{
+		Address: serverAddr,
+		Port:    443, //nolint:mnd
+		Users: []servercfg.ClientUser{
+			{
+				Id:         client.Id,
+				Flow:       flow,
+				Encryption: "none",
+				Comment:    client.Comment,
+			},
+		},
+	}
+	first.Settings.Vnext = vnext
+	first.StreamSettings.Network = serverStreamSettings.Network
+	first.StreamSettings.RealitySettings.ShortID = client.ShortId
+	first.StreamSettings.RealitySettings.ServerName = serverName
+	first.StreamSettings.RealitySettings.PublicKey = keyPair.Public
+
+	if serverStreamSettings.XhttpSettings != nil {
+		first.StreamSettings.XhttpSettings = &servercfg.XhttpSettingsObject{
+			Path: serverStreamSettings.XhttpSettings.Path,
+		}
+	}
+
+	return &clientConfig, nil
 }
 
-func FromStdOut(value string) (*models.KeyPair, error) {
-	values := strings.Split(strings.TrimSuffix(value, "\n"), "\n")
-	if len(values) < 2 { //nolint:mnd
-		return nil, &KeyPairServiceError{Type: InvalidResponse}
+func (l *LinuxHost) CreateClient(ctx context.Context, comment, network string) (*servercfg.Client, error) {
+	shortId, err := l.GenerateShortId(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("b.svc.GenerateShortId: %w", err)
 	}
-	private, public := values[0], values[1]
-	if private == "" || public == "" {
-		return nil, &KeyPairServiceError{Type: InvalidResponse}
+	flow := "xtls-rprx-vision"
+	if network == "xhttp" {
+		flow = ""
 	}
-	private = removePrefix(private)
-	public = removePrefix(public)
 
-	return models.NewKeyPair(public, private), nil
+	return &servercfg.Client{
+		Id:      *shortId,
+		Flow:    flow,
+		ShortId: *shortId,
+		Comment: comment,
+	}, nil
 }
 
-func removePrefix(target string) string {
-	// PrivateKey: abcd
-	parts := strings.Split(target, ":")
+func (l *LinuxHost) ReadConfig() (*servercfg.ServerConfig, error) {
+	config := servercfg.ServerConfig{}
+	err := ReadJson(l.XrayConfigPath, &config)
+	if err != nil {
+		return nil, fmt.Errorf("ReadJson: %w", err)
+	}
 
-	return strings.TrimSpace(parts[1])
+	return &config, nil
+}
+
+func (l *LinuxHost) ReadKeyPair() (*models.KeyPair, error) {
+	var result models.KeyPair
+	err := ReadJson(l.XrayKeypairPath, &result)
+	if err != nil {
+		return nil, fmt.Errorf("ReadJson: %w", err)
+	}
+
+	return &result, nil
 }

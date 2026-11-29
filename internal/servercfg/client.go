@@ -1,5 +1,5 @@
 //revive:disable:max-public-structs
-package models
+package servercfg
 
 import (
 	"fmt"
@@ -7,6 +7,18 @@ import (
 
 	"github.com/samber/lo"
 )
+
+type Client struct {
+	Id   string `json:"id"`
+	Flow string `json:"flow,omitempty"`
+
+	// Used to identify client in the `realitySettings.shortIds`.
+	ShortId string `json:"shortId"`
+
+	// Comment for the user.
+	// Field name `email` is for compatibility with 3x-ui.
+	Comment string `json:"email"`
+}
 
 type ClientConfig struct {
 	Log       Log              `json:"log"`
