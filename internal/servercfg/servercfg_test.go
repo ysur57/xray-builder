@@ -20,8 +20,8 @@ var clientTest []byte
 var clientXhttpTest []byte
 
 const (
-	ExpectedLink      = "vless://4bdb184f-263d-47ce-8a68-c3267278a078@127.0.0.1:443?encryption=none&flow=xtls-rprx-vision&fp=firefox&pbk=some-publicKey&security=reality&sid=server-short-id-for-this-user&sni=www.gggg.com&spx=%2F&type=tcp#reality-tcp" //nolint: revive, lll
-	ExpectedXhttpLink = "vless://4bdb184f-263d-47ce-8a68-c3267278a078@127.0.0.1:443?encryption=none&fp=firefox&path=%2Fxh&pbk=some-publicKey&security=reality&sid=some-short-id&sni=www.microsoft.com&type=xhttp#reality-xhttp"                           //nolint: revive, lll
+	ExpectedLink      = "vless://4bdb184f-263d-47ce-8a68-c3267278a078@127.0.0.1:443?encryption=none&flow=xtls-rprx-vision&fp=firefox&pbk=some-publicKey&security=reality&sid=server-short-id-for-this-user&sni=www.gggg.com&spx=%2F&type=tcp#reality-tcp" //revive:disable-line:line-length-limit
+	ExpectedXhttpLink = "vless://4bdb184f-263d-47ce-8a68-c3267278a078@127.0.0.1:443?encryption=none&fp=firefox&path=%2Fxh&pbk=some-publicKey&security=reality&sid=some-short-id&sni=www.microsoft.com&type=xhttp#reality-xhttp"                           //revive:disable-line:line-length-limit
 )
 
 func TestShareLink(t *testing.T) {
@@ -93,7 +93,7 @@ func TestRoutingRulesRoundTrip(t *testing.T) {
 		`{"type":"field","network":"udp","port":"443","outboundTag":"block"}`,
 		`{"type":"field","domain":["geosite:category-ads-all"],"outboundTag":"block"}`,
 	}
-	input := `{"routing":{"domainStrategy":"IPIfNonMatch","rules":[` + rules[0] + `,` + rules[1] + `,` + rules[2] + `]}}` //nolint: revive
+	input := `{"routing":{"domainStrategy":"IPIfNonMatch","rules":[` + rules[0] + `,` + rules[1] + `,` + rules[2] + `]}}` //revive:disable-line:line-length-limit
 
 	cfg := servercfg.ServerConfig{}
 	err := json.Unmarshal([]byte(input), &cfg)

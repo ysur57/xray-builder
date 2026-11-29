@@ -103,32 +103,21 @@ func (s *ServerConfig) AppendClient(
 	)
 }
 
-func (s *ServerConfig) SetPrivateKey(
-	keyPair *models.KeyPair,
-) {
-	s.FirstInbound().StreamSettings.RealitySettings.PrivateKey = keyPair.Private
-}
-
-func (s *ServerConfig) SetDestinationAddress(addr string) {
-	inbound := s.FirstInbound()
-	inbound.StreamSettings.RealitySettings.Dest = addr + ":443"
-	inbound.StreamSettings.RealitySettings.ServerNames = []string{addr}
-}
-
 func (s *ServerConfig) SetupServer(
 	keyPair *models.KeyPair,
 	destination string,
 ) {
-	// NOTE: perhaps we dont need this SetPrivateKey func at all
-	s.SetPrivateKey(keyPair)
-	s.SetDestinationAddress(destination)
+	s.FirstInbound().StreamSettings.RealitySettings.PrivateKey = keyPair.Private
+	inbound := s.FirstInbound()
+	inbound.StreamSettings.RealitySettings.Dest = destination + ":443"
+	inbound.StreamSettings.RealitySettings.ServerNames = []string{destination}
 }
 
 func (s *ServerConfig) GetUsers() []Client {
 	return s.FirstInbound().Settings.Clients
 }
 
-func (s *ServerConfig) GetUser(userIdOrComment string) (*Client, error) {
+func (s *ServerConfig) GetUser(userIdOrComment string) (Client, error) {
 	inbound := s.FirstInbound()
 
 	client, isFound := lo.Find(inbound.Settings.Clients, func(user Client) bool {
@@ -136,17 +125,17 @@ func (s *ServerConfig) GetUser(userIdOrComment string) (*Client, error) {
 	})
 
 	if !isFound {
-		return nil, ErrUserNotFound
+		return Client{}, ErrUserNotFound
 	}
 
-	return &client, nil
+	return client, nil
 }
 
-func (s *ServerConfig) RemoveUser(userIdOrComment string) (*Client, error) {
+func (s *ServerConfig) RemoveUser(userIdOrComment string) (Client, error) {
 	inbound := s.FirstInbound()
 	user, err := s.GetUser(userIdOrComment)
 	if err != nil {
-		return nil, fmt.Errorf("GetUser: %w", err)
+		return Client{}, fmt.Errorf("GetUser: %w", err)
 	}
 
 	_, _ = s.ToggleUserEnabled(user.Id, false) //nolint:errcheck
@@ -158,13 +147,13 @@ func (s *ServerConfig) RemoveUser(userIdOrComment string) (*Client, error) {
 	return user, nil
 }
 
-func (s *ServerConfig) ToggleUserEnabled(userComment string, isEnabled bool) (*Client, error) { //nolint: revive
+func (s *ServerConfig) ToggleUserEnabled(userComment string, isEnabled bool) (Client, error) { //revive:disable-line:flag-parameter,line-length-limit
 	inbound := s.FirstInbound()
 
 	shortIds := inbound.StreamSettings.RealitySettings.ShortIds
 	user, err := s.GetUser(userComment)
 	if err != nil {
-		return nil, fmt.Errorf("GetUser: %w", err)
+		return Client{}, fmt.Errorf("GetUser: %w", err)
 	}
 
 	if isEnabled {

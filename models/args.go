@@ -37,10 +37,10 @@ type ShareArgs struct {
 }
 
 type SetupArgs struct {
-	Destination string `arg:"-d,--destination,required" help:"destination and serverName in xray server config" placeholder:"rkn.gov.ru/"` //nolint: revive
+	Destination string `arg:"-d,--destination,required" help:"destination and serverName in xray server config" placeholder:"rkn.gov.ru/"` //revive:disable-line:line-length-limit
 }
 
-func (a *Args) Validate() error { //nolint: revive
+func (a *Args) Validate() error { //revive:disable-line:cognitive-complexity,cyclomatic
 	cmds := []any{a.Setup, a.UserList, a.Add, a.Remove, a.Enable, a.Disable, a.Share}
 	if len(lo.Filter(cmds, func(item any, _ int) bool { return item == nil })) > 0 {
 		return errors.New("a subcommand is required")

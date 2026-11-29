@@ -37,7 +37,7 @@ func main() {
 	}
 }
 
-func run() error { //nolint: revive
+func run() error { //revive:disable-line:cognitive-complexity,cyclomatic,function-length
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 
@@ -170,7 +170,7 @@ func run() error { //nolint: revive
 	return errors.New("unknown cmd")
 }
 
-func Share( //nolint:revive
+func Share( //revive:disable-line:cognitive-complexity
 	ctx context.Context,
 	host *linux.LinuxHost,
 	comment string,
@@ -224,7 +224,7 @@ func renderClientAsText(
 	args *models.ShareArgs,
 	clientCfg *servercfg.ClientConfig,
 	serverCfg *servercfg.ServerConfig,
-	client *servercfg.Client,
+	client servercfg.Client,
 ) error {
 	name, err := serverCfg.ReadName()
 	if err != nil {
@@ -349,7 +349,7 @@ func ListClients(host *linux.LinuxHost, args *models.UsersArgs) error {
 	return nil
 }
 
-func renderClients(output io.Writer, cfg *servercfg.ServerConfig, asJSON bool) error { //nolint: revive
+func renderClients(output io.Writer, cfg *servercfg.ServerConfig, asJSON bool) error { //revive:disable-line:flag-parameter,line-length-limit
 	if len(cfg.Inbounds) == 0 {
 		return errors.New("server config has no inbounds")
 	}
@@ -385,7 +385,7 @@ func renderClients(output io.Writer, cfg *servercfg.ServerConfig, asJSON bool) e
 	return nil
 }
 
-func ToggleClientEnabled( //nolint: revive
+func ToggleClientEnabled( //revive:disable-line:flag-parameter
 	ctx context.Context,
 	host *linux.LinuxHost,
 	comment string,
@@ -397,8 +397,8 @@ func ToggleClientEnabled( //nolint: revive
 		return fmt.Errorf("host.ReadConfig: %w", err)
 	}
 
-	user, err := cfg.ToggleUserEnabled(comment, isEnabled)
-	if user == nil {
+	_, err = cfg.ToggleUserEnabled(comment, isEnabled)
+	if err != nil {
 		return fmt.Errorf("cfg.ToggleUserEnabled: %w", err)
 	}
 	if options.DryRun {
@@ -431,7 +431,7 @@ func RemoveClient(
 	}
 
 	user, err := cfg.RemoveUser(comment)
-	if user != nil {
+	if err != nil {
 		return fmt.Errorf("cfg.RemoveUser: %w", err)
 	}
 

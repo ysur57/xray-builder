@@ -23,7 +23,7 @@ var ErrEmptyPath = errors.New("empty path")
 
 type LinuxHost struct {
 	XrayConfigPath  string
-	XrayKeypairPath string
+	XrayKeyPairPath string
 	verbose         bool
 }
 
@@ -35,7 +35,7 @@ type CmdOutput struct {
 func NewLinuxHost(xrayConfigPath, xrayKeypairPath string, verbose bool) *LinuxHost {
 	return &LinuxHost{
 		XrayConfigPath:  xrayConfigPath,
-		XrayKeypairPath: xrayKeypairPath,
+		XrayKeyPairPath: xrayKeypairPath,
 		verbose:         verbose,
 	}
 }
@@ -86,7 +86,7 @@ func (l *LinuxHost) WriteServerConfig(serverConfig *servercfg.ServerConfig) erro
 }
 
 func (l *LinuxHost) SaveKeyPair(pair *models.KeyPair) error {
-	err := WriteToFile(l.XrayKeypairPath, &pair)
+	err := WriteToFile(l.XrayKeyPairPath, &pair)
 	if err != nil {
 		return err
 	}
@@ -156,7 +156,7 @@ func (l *LinuxHost) ApplyServerConfig(
 func (l *LinuxHost) CreateClientConfig(
 	ctx context.Context,
 	serverName string,
-	client *servercfg.Client,
+	client servercfg.Client,
 	keyPair *models.KeyPair,
 	serverStreamSettings *servercfg.StreamSettingsObject,
 ) (*servercfg.ClientConfig, error) {
@@ -231,7 +231,7 @@ func (l *LinuxHost) ReadConfig() (*servercfg.ServerConfig, error) {
 
 func (l *LinuxHost) ReadKeyPair() (*models.KeyPair, error) {
 	var result models.KeyPair
-	err := ReadJson(l.XrayKeypairPath, &result)
+	err := ReadJson(l.XrayKeyPairPath, &result)
 	if err != nil {
 		return nil, fmt.Errorf("ReadJson: %w", err)
 	}
