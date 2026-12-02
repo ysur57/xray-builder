@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"xray-builder/models"
+	"xray-builder/internal/models"
 
 	"github.com/google/uuid"
 	"github.com/samber/lo"

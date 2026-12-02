@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"xray-builder/internal/models"
 	"xray-builder/internal/servercfg"
-	"xray-builder/models"
 )
 
 func NewEmptyConfig() (*servercfg.ServerConfig, error) {

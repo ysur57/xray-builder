@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"xray-builder/internal/linux"
-	"xray-builder/models"
+	"xray-builder/internal/models"
 )
 
 func ToggleClientEnabled( //revive:disable-line:flag-parameter,cognitive-complexity,cyclomatic

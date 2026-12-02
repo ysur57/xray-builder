@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"xray-builder/internal/linux"
+	"xray-builder/internal/models"
 	"xray-builder/internal/servercfg"
-	"xray-builder/models"
 
 	"github.com/samber/lo"
 	"github.com/skip2/go-qrcode"

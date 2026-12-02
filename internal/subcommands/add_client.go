@@ -6,8 +6,8 @@ import (
 	"fmt"
 
 	"xray-builder/internal/linux"
+	"xray-builder/internal/models"
 	"xray-builder/internal/servercfg"
-	"xray-builder/models"
 )
 
 func AddClient( //revive:disable-line:cognitive-complexity,cyclomatic

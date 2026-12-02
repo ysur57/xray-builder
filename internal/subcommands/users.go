@@ -6,7 +6,7 @@ import (
 	"os"
 
 	"xray-builder/internal/linux"
-	"xray-builder/models"
+	"xray-builder/internal/models"
 )
 
 func ListClients(args models.Args) error {

@@ -8,8 +8,8 @@ import (
 	"os"
 	"time"
 
+	"xray-builder/internal/models"
 	"xray-builder/internal/subcommands"
-	"xray-builder/models"
 
 	"github.com/alexflint/go-arg"
 )

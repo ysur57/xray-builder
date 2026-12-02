@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	"xray-builder/internal/linux"
-	"xray-builder/models"
+	"xray-builder/internal/models"
 )
 
 func RemoveClient( //revive:disable-line:cognitive-complexity
