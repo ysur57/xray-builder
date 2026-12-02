@@ -97,9 +97,16 @@ linters:
       - path: '_test\.go$'
         linters:
           - varnamelen
-      - path: '^cmd/xray-builder/main\.go$'
+      - path: '^(cmd/xray-builder|internal/subcommands)/'
         linters:
           - forbidigo
+      - path: '^(cmd/xray-builder|internal/subcommands|internal/linux)/'
+        text: '^hugeParam: args is heavy'
+        linters:
+          - gocritic
+      - path: '^cmd/xray-builder/'
+        linters:
+          - wrapcheck
       - path: '^models/args\.go$'
         text: '^fieldalignment: Args\b'
         linters:

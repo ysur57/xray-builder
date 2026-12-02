@@ -135,16 +135,16 @@ func (l *LinuxHost) Shell(ctx context.Context, command string) (CmdOutput, error
 func (l *LinuxHost) ApplyServerConfig(
 	ctx context.Context,
 	cfg *servercfg.ServerConfig,
-	options *models.MutationArgs,
+	args models.Args,
 ) error {
-	if options.DryRun {
+	if args.DryRun {
 		return nil
 	}
 	err := l.WriteServerConfig(cfg)
 	if err != nil {
 		return fmt.Errorf("write server config: %w", err)
 	}
-	if !options.NoRestart {
+	if !args.NoRestart {
 		err := l.RestartXray(ctx)
 		if err != nil {
 			return fmt.Errorf("server config saved, but Xray restart failed: %w", err)

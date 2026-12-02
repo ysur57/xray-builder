@@ -62,10 +62,17 @@ func TestCliConfigMutations(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := runConfigMutation(t, binary, tc.input, "", tc.args...)
+			got := runConfigMutation(t, binary, tc.input, "", true, tc.args...)
 			require.JSONEq(t, string(readMutationFixture(t, tc.want)), string(got))
 		})
 	}
+
+	t.Run("no restart saves config without restarting", func(t *testing.T) {
+		t.Parallel()
+
+		got := runConfigMutation(t, binary, "enabled.json", "", false, "--no-restart", "--user", "alice", "remove")
+		require.JSONEq(t, string(readMutationFixture(t, "removed.json")), string(got))
+	})
 
 	t.Run("add generates different ids", func(t *testing.T) {
 		t.Parallel()
@@ -76,9 +83,9 @@ func TestCliConfigMutations(t *testing.T) {
 		require.NoError(t, err, "resolve the OpenSSL executable")
 		want := readMutationFixture(t, "added.json")
 
-		first := runConfigMutation(t, binary, "enabled.json", openssl, "--user", "bob", "add")
+		first := runConfigMutation(t, binary, "enabled.json", openssl, true, "--user", "bob", "add")
 		firstId := requireAddedConfig(t, want, first)
-		second := runConfigMutation(t, binary, "enabled.json", openssl, "--user", "bob", "add")
+		second := runConfigMutation(t, binary, "enabled.json", openssl, true, "--user", "bob", "add")
 		secondId := requireAddedConfig(t, want, second)
 
 		require.NotEqual(t, firstId, secondId, "independent add runs must generate different IDs")
@@ -112,7 +119,7 @@ func requireAddedConfig(t *testing.T, want, got []byte) string {
 	return id
 }
 
-func runConfigMutation(t *testing.T, binary, input, openssl string, args ...string) []byte {
+func runConfigMutation(t *testing.T, binary, input, openssl string, wantRestart bool, args ...string) []byte {
 	t.Helper()
 
 	dir := t.TempDir()
@@ -137,8 +144,12 @@ func runConfigMutation(t *testing.T, binary, input, openssl string, args ...stri
 	require.Equal(t, 0, result.code, "stderr: %q", result.stderr)
 
 	restarts, err := os.ReadFile(restartLog)
-	require.NoError(t, err, "read recorded systemctl calls")
-	require.Equal(t, "2\nrestart\nxray\n", string(restarts), "expected one call to systemctl restart xray")
+	if wantRestart {
+		require.NoError(t, err, "read recorded systemctl calls")
+		require.Equal(t, "2\nrestart\nxray\n", string(restarts), "expected one call to systemctl restart xray")
+	} else {
+		require.ErrorIs(t, err, os.ErrNotExist, "expected no call to systemctl restart xray")
+	}
 
 	got, err := os.ReadFile(configPath)
 	require.NoError(t, err, "read config after mutation")
