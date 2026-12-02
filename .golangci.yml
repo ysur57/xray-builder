@@ -21,6 +21,7 @@ linters:
     - err113
     - dogsled
     - depguard
+    - godox
   settings:
     depguard:
       rules:
@@ -107,7 +108,7 @@ linters:
       - path: '^cmd/xray-builder/'
         linters:
           - wrapcheck
-      - path: '^models/args\.go$'
+      - path: '^internal/models/args\.go$'
         text: '^fieldalignment: Args\b'
         linters:
           - govet

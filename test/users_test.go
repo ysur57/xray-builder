@@ -9,17 +9,29 @@ import (
 )
 
 const usersConfig = `{
-  "inbounds": [{
-    "settings": {
-      "clients": [
-        {"id": "bob-id", "email": "bob", "shortId": "bob-short"},
-        {"id": "alice-id", "email": "alice", "shortId": "alice-short"}
-      ]
-    },
-    "streamSettings": {
-      "realitySettings": {"shortIds": ["alice-short"]}
-    }
-  }]
+	"inbounds": [
+		{
+			"settings": {
+				"clients": [
+					{
+						"id": "bob-id",
+						"email": "bob",
+						"shortId": "bob-short"
+					},
+					{
+						"id": "alice-id",
+						"email": "alice",
+						"shortId": "alice-short"
+					}
+				]
+			},
+			"streamSettings": {
+				"realitySettings": {
+					"shortIds": ["alice-short"]
+				}
+			}
+		}
+	]
 }`
 
 func testUsersOutput(t *testing.T, binary string) {

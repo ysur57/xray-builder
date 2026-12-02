@@ -1,20 +1,20 @@
 {
-  "inbounds": [
-    {
-      "settings": {
-        "clients": [
-          {
-            "id": "alice-id",
-            "email": "alice",
-            "shortId": "alice-short"
-          }
-        ]
-      },
-      "streamSettings": {
-        "realitySettings": {
-          "shortIds": ["alice-short"]
-        }
-      }
-    }
-  ]
+	"inbounds": [
+		{
+			"settings": {
+				"clients": [
+					{
+						"id": "alice-id",
+						"email": "alice",
+						"shortId": "alice-short"
+					}
+				]
+			},
+			"streamSettings": {
+				"realitySettings": {
+					"shortIds": ["alice-short"]
+				}
+			}
+		}
+	]
 }

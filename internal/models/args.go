@@ -11,6 +11,8 @@ type MutationArgs struct {
 }
 
 type Args struct {
+	MutationArgs
+
 	UserList        *UsersArgs `arg:"subcommand:users"   help:"list users"`
 	Setup           *SetupArgs `arg:"subcommand:setup"   help:"install xray and generate configs"`
 	Add             *struct{}  `arg:"subcommand:add"     help:"add user to xray config"`
@@ -21,8 +23,7 @@ type Args struct {
 	XrayConfigPath  string     `arg:"--config"           default:"/usr/local/etc/xray/config.json"`
 	XrayKeypairPath string     `arg:"--keypair"          default:"/usr/local/etc/xray/keypair.json"`
 	User            string     `arg:"-u,--user"          help:"Id or comment of the user."`
-	MutationArgs
-	Verbose bool `arg:"-v,--verbose"`
+	Verbose         bool       `arg:"-v,--verbose"`
 }
 
 type UsersArgs struct {

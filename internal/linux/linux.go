@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"os/user"
@@ -18,6 +19,13 @@ import (
 const (
 	FileModeRead os.FileMode = 0o644
 	ShellPath                = "/usr/bin/sh"
+
+	realityClientPort = 443
+	securityNone      = "none"
+	securityReality   = "reality"
+	flowVision        = "xtls-rprx-vision"
+	networkTCP        = "tcp"
+	networkXHTTP      = "xhttp"
 )
 
 var ErrEmptyPath = errors.New("empty path")
@@ -159,68 +167,101 @@ func (l *LinuxHost) CreateClientConfig(
 	client servercfg.Client,
 	inbound *servercfg.Inbound,
 ) (*servercfg.ClientConfig, error) {
+	transport, err := resolveClientTransport(inbound)
+	if err != nil {
+		return nil, err
+	}
+
+	clientConfig, err := readClientTemplate()
+	if err != nil {
+		return nil, err
+	}
+	outbound := clientConfig.FirstOutbound()
+	switch {
+	case transport.network == networkTCP:
+		err = l.buildTCPRealityClientConfig(ctx, client, inbound, outbound)
+	case transport.security == securityReality:
+		err = l.buildXHTTPRealityClientConfig(ctx, client, inbound, outbound)
+	default:
+		err = l.buildPlainXHTTPClientConfig(ctx, client, inbound, outbound)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	return clientConfig, nil
+}
+
+func readClientTemplate() (*servercfg.ClientConfig, error) {
 	clientConfig := servercfg.ClientConfig{}
 	err := ReadJson(filepath.Join(resolveConfigPath(), "client.template.json"), &clientConfig)
 	if err != nil {
 		return nil, fmt.Errorf("read client template: %w", err)
 	}
-	first := clientConfig.FirstOutbound()
-
-	stream := &inbound.StreamSettings
-	settings := first.StreamSettings
-	settings.Network = stream.Network
-	settings.XhttpSettings = stream.XhttpSettings
-
-	settings.Security = stream.Security
-	if settings.Security == "" {
-		settings.Security = "none"
+	if len(clientConfig.Outbounds) == 0 {
+		return nil, errors.New("client template has no outbounds")
 	}
-
-	serverAddr := inbound.Listen
-	serverPort := inbound.Port
-	flow := ""
-	switch settings.Security {
-	case "reality":
-		settings.RealitySettings, err = l.clientRealitySettings(
-			settings.RealitySettings,
-			stream.RealitySettings.ServerNames,
-			client.ShortId,
-		)
-		if err != nil {
-			return nil, err
-		}
-		serverAddr = ""
-		serverPort = 443
-		if stream.Network != "xhttp" {
-			flow = "xtls-rprx-vision"
-		}
-	case "none":
-		settings.RealitySettings = nil
-	default:
-		return nil, fmt.Errorf("unsupported inbound stream security %q", settings.Security)
+	outbound := clientConfig.FirstOutbound()
+	if outbound.Settings == nil {
+		return nil, errors.New("client template proxy outbound has no settings")
 	}
-
-	if serverAddr == "" || serverAddr == "0.0.0.0" || serverAddr == "::" {
-		serverAddr, err = l.GetServerAddr(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("get server address: %w", err)
-		}
+	if outbound.StreamSettings == nil {
+		return nil, errors.New("client template proxy outbound has no streamSettings")
 	}
-
-	first.Settings.Vnext = []servercfg.ClientVnext{{
-		Address: serverAddr,
-		Port:    serverPort,
-		Users: []servercfg.ClientUser{
-			{
-				Id:         client.Id,
-				Flow:       flow,
-				Encryption: "none",
-				Comment:    client.Comment,
-			},
-		},
-	}}
 
 	return &clientConfig, nil
+}
+
+type clientTransport struct {
+	network  string
+	security string
+}
+
+func normalizeNetwork(network string) (string, bool) {
+	switch network {
+	case "", networkTCP, "raw":
+		return networkTCP, true
+	case networkXHTTP:
+		return networkXHTTP, true
+	default:
+		return "", false
+	}
+}
+
+func isSupportedTransport(network, security string) bool {
+	switch network {
+	case networkTCP:
+		return security == securityReality
+	case networkXHTTP:
+		return security == securityReality || security == securityNone
+	default:
+		return false
+	}
+}
+
+func resolveClientTransport(inbound *servercfg.Inbound) (*clientTransport, error) {
+	// TODO: support TLS (including CDN/reverse-proxy endpoints), ws, grpc, httpupgrade, kcp, and non-VLESS protocols.
+	network, isKnown := normalizeNetwork(inbound.StreamSettings.Network)
+
+	security := inbound.StreamSettings.Security
+	if security == "" {
+		security = securityNone
+	}
+
+	if inbound.Protocol != "vless" || !isKnown || !isSupportedTransport(network, security) {
+		return nil, unsupportedInbound(inbound)
+	}
+
+	return &clientTransport{network: network, security: security}, nil
+}
+
+func unsupportedInbound(inbound *servercfg.Inbound) error {
+	return fmt.Errorf(
+		"unsupported inbound: protocol=%q network=%q security=%q",
+		inbound.Protocol,
+		inbound.StreamSettings.Network,
+		inbound.StreamSettings.Security,
+	)
 }
 
 func (l *LinuxHost) CreateClient(ctx context.Context, comment, network string) (*servercfg.Client, error) {
@@ -259,6 +300,99 @@ func (l *LinuxHost) ReadKeyPair() (*models.KeyPair, error) {
 	}
 
 	return &result, nil
+}
+
+func (l *LinuxHost) buildTCPRealityClientConfig(
+	ctx context.Context,
+	client servercfg.Client,
+	inbound *servercfg.Inbound,
+	outbound *servercfg.ClientOutbound,
+) error {
+	settings := outbound.StreamSettings
+	settings.Network = networkTCP
+	settings.XhttpSettings = nil
+	settings.Security = securityReality
+
+	realitySettings, err := l.clientRealitySettings(
+		settings.RealitySettings,
+		inbound.StreamSettings.RealitySettings.ServerNames,
+		client.ShortId,
+	)
+	if err != nil {
+		return err
+	}
+	settings.RealitySettings = realitySettings
+
+	return l.setClientEndpoint(ctx, outbound, client, "", realityClientPort, flowVision)
+}
+
+func (l *LinuxHost) buildXHTTPRealityClientConfig(
+	ctx context.Context,
+	client servercfg.Client,
+	inbound *servercfg.Inbound,
+	outbound *servercfg.ClientOutbound,
+) error {
+	settings := outbound.StreamSettings
+	settings.Network = networkXHTTP
+	settings.XhttpSettings = inbound.StreamSettings.XhttpSettings
+	settings.Security = securityReality
+
+	realitySettings, err := l.clientRealitySettings(
+		settings.RealitySettings,
+		inbound.StreamSettings.RealitySettings.ServerNames,
+		client.ShortId,
+	)
+	if err != nil {
+		return err
+	}
+	settings.RealitySettings = realitySettings
+
+	return l.setClientEndpoint(ctx, outbound, client, "", realityClientPort, "")
+}
+
+func (l *LinuxHost) buildPlainXHTTPClientConfig(
+	ctx context.Context,
+	client servercfg.Client,
+	inbound *servercfg.Inbound,
+	outbound *servercfg.ClientOutbound,
+) error {
+	settings := outbound.StreamSettings
+	settings.Network = networkXHTTP
+	settings.XhttpSettings = inbound.StreamSettings.XhttpSettings
+	settings.Security = securityNone
+	settings.RealitySettings = nil
+
+	return l.setClientEndpoint(ctx, outbound, client, inbound.Listen, inbound.Port, "")
+}
+
+func (l *LinuxHost) setClientEndpoint(
+	ctx context.Context,
+	outbound *servercfg.ClientOutbound,
+	client servercfg.Client,
+	address string,
+	port int,
+	flow string,
+) error {
+	if address == "" || net.ParseIP(address).IsUnspecified() {
+		discovered, err := l.GetServerAddr(ctx)
+		if err != nil {
+			return fmt.Errorf("get server address: %w", err)
+		}
+		address = discovered
+	}
+
+	outbound.Settings.Vnext = []servercfg.ClientVnext{{
+		Address: address,
+		Port:    port,
+		Users: []servercfg.ClientUser{{
+			Id:         client.Id,
+			Flow:       flow,
+			Encryption: "none",
+			Comment:    client.Comment,
+		}},
+	}}
+
+	return nil
 }
 
 func (l *LinuxHost) clientRealitySettings(
