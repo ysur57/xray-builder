@@ -103,7 +103,8 @@ func RunCommand(t *testing.T, cmd *exec.Cmd) RunCmdResult {
 	}
 
 	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
 
 	err := cmd.Run()
 	if err != nil {
