@@ -218,7 +218,6 @@ func TestShare_QR(t *testing.T) {
 		"--user", "carol",
 		"--config", configPath,
 		"--keypair", keypairPath,
-		// TODO: dest and port should not be required
 		"--dest", "proxy.example.com:443",
 		"--format", "qr",
 	)
