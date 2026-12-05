@@ -57,6 +57,28 @@ func SetClients(t *testing.T, config map[string]any, clients []map[string]any) {
 	settings["clients"] = clients
 }
 
+func GetShortIds(t *testing.T, config map[string]any) []string {
+	t.Helper()
+
+	streamSettings, ok := FirstInbound(t, config)["streamSettings"].(map[string]any)
+	require.True(t, ok, `"streamSettings" must be an object`)
+
+	realitySettings, ok := streamSettings["realitySettings"].(map[string]any)
+	require.True(t, ok, `"realitySettings" must be an object`)
+
+	shortIds, ok := realitySettings["shortIds"].([]any)
+	require.True(t, ok, `"shortIds" must be an array`)
+
+	result := make([]string, 0, len(shortIds))
+	for _, elem := range shortIds {
+		shortId, ok := elem.(string)
+		require.True(t, ok, `"shortIds[*]" must be a string`)
+		result = append(result, shortId)
+	}
+
+	return result
+}
+
 func RemoveShortId(t *testing.T, config map[string]any, shortID string) {
 	t.Helper()
 
