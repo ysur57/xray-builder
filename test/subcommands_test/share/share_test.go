@@ -117,8 +117,6 @@ func TestShare_FallsBackToServerAddress(t *testing.T) {
 	keypairPath := filepath.Join(t.TempDir(), "keypair.json")
 	require.NoError(t, os.WriteFile(keypairPath, testcli.ReadConfig(t, "keypair.json"), linux.FileModeRead))
 
-	stubDir := t.TempDir()
-
 	cmd := exec.CommandContext(t.Context(),
 		executable,
 		"share",
@@ -127,8 +125,6 @@ func TestShare_FallsBackToServerAddress(t *testing.T) {
 		"--keypair", keypairPath,
 	)
 	cmd.Dir = testcli.ModuleRoot(t)
-	cmd.Env = append(cmd.Environ(),
-		"PATH="+stubDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	res := testcli.RunCommand(t, cmd)
 	require.Equal(t, 0, res.ExitCode, "stderr: %s", res.Stderr)

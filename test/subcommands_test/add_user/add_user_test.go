@@ -35,8 +35,6 @@ func TestAddUser(t *testing.T) {
 		"--no-restart",
 	)
 	cmd.Dir = testcli.ModuleRoot(t)
-	cmd.Env = append(cmd.Environ(),
-		"PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	res := testcli.RunCommand(t, cmd)
 	require.Equal(t, 0, res.ExitCode, "stderr: %s", res.Stderr)
@@ -90,8 +88,6 @@ func TestAddUser_ErrorIfUserAlreadyExists(t *testing.T) {
 		"--no-restart",
 	)
 	cmd.Dir = testcli.ModuleRoot(t)
-	cmd.Env = append(cmd.Environ(),
-		"PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	res := testcli.RunCommand(t, cmd)
 	require.Equal(t, 1, res.ExitCode)
@@ -128,7 +124,6 @@ func TestAddUser_DryRunDoesNothing(t *testing.T) {
 		"--dry-run",
 	)
 	cmd.Dir = testcli.ModuleRoot(t)
-	cmd.Env = append(cmd.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	res := testcli.RunCommand(t, cmd)
 	require.Equal(t, 0, res.ExitCode)
