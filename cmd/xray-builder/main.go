@@ -77,7 +77,7 @@ func run() error { //revive:disable-line:cognitive-complexity,cyclomatic,functio
 	case args.Enable != nil:
 		return subcommands.ToggleClientEnabled(ctx, args, true)
 	case args.Share != nil:
-		return subcommands.Share(ctx, args)
+		return subcommands.Share(args)
 	default:
 		argParser.WriteHelp(log.Writer())
 

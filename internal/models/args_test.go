@@ -40,7 +40,7 @@ func TestParseArgs_Validate(t *testing.T) {
 		{
 			name: "invalid dest",
 			input: models.Args{
-				Share: &models.ShareArgs{Format: "link", Dest: "invalid_url"},
+				Share: &models.ShareArgs{Format: "link", Dest: "invalid_url:asdf"},
 				User:  "user",
 			},
 			expectedError: models.ErrInvalidDest,

@@ -2,6 +2,7 @@ package share_test
 
 import (
 	"encoding/json"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -106,8 +107,6 @@ func TestShare_DestPort(t *testing.T) {
 
 func TestShare_FallsBackToServerAddress(t *testing.T) {
 	t.Parallel()
-	// TODO: dest and port should not be required, the builder should fall back to the server address
-	t.Skip("TODO: dest and port should not be required, the builder should fall back to the server address")
 
 	executable := testcli.BuildBinary(t)
 
@@ -131,7 +130,7 @@ func TestShare_FallsBackToServerAddress(t *testing.T) {
 	require.Empty(t, res.Stderr)
 
 	expectedUrl := strings.Join([]string{
-		"vless://carol-id@192.0.2.10:443",
+		"vless://carol-id@" + net.JoinHostPort(getExpectedServerHost(t), "443"),
 		"?encryption=none",
 		"&flow=xtls-rprx-vision",
 		"&fp=firefox",
@@ -351,9 +350,6 @@ func TestShare_ErrorIfInboundUnsupported(t *testing.T) {
 
 func TestShare_XHTTPWithoutDest(t *testing.T) {
 	t.Parallel()
-	// TODO: share without --dest panics on a nil destination.
-	// Plain XHTTP should fall back to the inbound listen address and port.
-	t.Skip("TODO: share without --dest panics on a nil destination")
 
 	executable := testcli.BuildBinary(t)
 
@@ -377,7 +373,7 @@ func TestShare_XHTTPWithoutDest(t *testing.T) {
 	require.Empty(t, res.Stderr)
 
 	expectedUrl := strings.Join([]string{
-		"vless://carol-id@127.0.0.1:443",
+		"vless://carol-id@" + net.JoinHostPort(getExpectedServerHost(t), "443"),
 		"?encryption=none",
 		"&path=%2Fxh",
 		"&security=none",
@@ -445,4 +441,29 @@ func TestShare_ErrorIfFormatInvalid(t *testing.T) {
 	require.Equal(t, 2, res.ExitCode)
 	require.Empty(t, res.Stdout)
 	require.Contains(t, res.Stderr, "--format must be link, json, or qr")
+}
+
+func getExpectedServerHost(t *testing.T) string {
+	t.Helper()
+
+	addrs, err := net.InterfaceAddrs()
+	require.NoError(t, err)
+
+	var fallback net.IP
+	for _, addr := range addrs {
+		ipNet, ok := addr.(*net.IPNet)
+		if !ok || !ipNet.IP.IsGlobalUnicast() {
+			continue
+		}
+		if ip4 := ipNet.IP.To4(); ip4 != nil {
+			return ip4.String()
+		}
+		if fallback == nil {
+			fallback = ipNet.IP
+		}
+	}
+
+	require.NotNil(t, fallback, "no global unicast server address found")
+
+	return fallback.String()
 }

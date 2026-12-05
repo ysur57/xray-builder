@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"os/user"
@@ -63,17 +64,50 @@ func (l *LinuxHost) GenerateKeyPair(ctx context.Context) (*models.KeyPair, error
 	return keyPair, nil
 }
 
-func (l *LinuxHost) GetServerAddr(ctx context.Context) (string, error) {
-	out, err := l.Shell(ctx, "hostname -I")
+func (*LinuxHost) GetServerAddr() (models.Address, error) {
+	addrs, err := net.InterfaceAddrs()
 	if err != nil {
-		return "", err
-	}
-	addresses := strings.Fields(out.stdOut)
-	if len(addresses) == 0 {
-		return "", fmt.Errorf("malformed output: %s", out.stdOut)
+		return models.Address{}, fmt.Errorf("net.InterfaceAddrs: %w", err)
 	}
 
-	return addresses[0], nil
+	ip := firstGlobalUnicast(addrs)
+	if ip == nil {
+		return models.Address{}, errors.New("no global unicast server address found")
+	}
+
+	return models.Address{Host: ip.String()}, nil
+}
+
+func firstGlobalUnicast(addrs []net.Addr) net.IP {
+	if ip := firstIPv4GlobalUnicast(addrs); ip != nil {
+		return ip
+	}
+
+	return firstAnyGlobalUnicast(addrs)
+}
+
+func firstIPv4GlobalUnicast(addrs []net.Addr) net.IP {
+	for _, addr := range addrs {
+		ipNet, ok := addr.(*net.IPNet)
+		if !ok || !ipNet.IP.IsGlobalUnicast() {
+			continue
+		}
+		if ip4 := ipNet.IP.To4(); ip4 != nil {
+			return ip4
+		}
+	}
+
+	return nil
+}
+
+func firstAnyGlobalUnicast(addrs []net.Addr) net.IP {
+	for _, addr := range addrs {
+		if ipNet, ok := addr.(*net.IPNet); ok && ipNet.IP.IsGlobalUnicast() {
+			return ipNet.IP
+		}
+	}
+
+	return nil
 }
 
 func (l *LinuxHost) GenerateShortId(ctx context.Context) (*string, error) {
@@ -164,7 +198,6 @@ func (l *LinuxHost) ApplyServerConfig(
 }
 
 func (l *LinuxHost) CreateClientConfig(
-	ctx context.Context,
 	client servercfg.Client,
 	inbound *servercfg.Inbound,
 	dest *models.Address,
@@ -179,16 +212,22 @@ func (l *LinuxHost) CreateClientConfig(
 		return nil, err
 	}
 	outbound := clientConfig.FirstOutbound()
+
+	clientDest, err := l.useServerAddrIfDestIsNull(dest)
+	if err != nil {
+		return nil, err
+	}
+
 	switch {
 	case transport.security == securityNone && dest != nil:
-		l.buildProxiedXHTTPClientConfig(ctx, client, inbound, outbound, dest)
+		l.buildProxiedXHTTPClientConfig(client, inbound, outbound, clientDest)
 		err = nil
 	case transport.network == networkTCP:
-		err = l.buildTCPRealityClientConfig(ctx, client, inbound, outbound, dest)
+		err = l.buildTCPRealityClientConfig(client, inbound, outbound, clientDest)
 	case transport.security == securityReality:
-		err = l.buildXHTTPRealityClientConfig(ctx, client, inbound, outbound, dest)
+		err = l.buildXHTTPRealityClientConfig(client, inbound, outbound, clientDest)
 	default:
-		l.buildPlainXHTTPClientConfig(ctx, client, inbound, outbound, dest)
+		l.buildPlainXHTTPClientConfig(client, inbound, outbound, clientDest)
 		err = nil
 	}
 	if err != nil {
@@ -309,15 +348,11 @@ func (l *LinuxHost) ReadKeyPair() (*models.KeyPair, error) {
 }
 
 func (l *LinuxHost) buildTCPRealityClientConfig(
-	ctx context.Context,
 	client servercfg.Client,
 	inbound *servercfg.Inbound,
 	outbound *servercfg.ClientOutbound,
-	dest *models.Address,
+	dest models.Address,
 ) error {
-	// TODO: remove ctx?
-	_ = ctx
-
 	settings := outbound.StreamSettings
 	settings.Network = networkTCP
 	settings.XhttpSettings = nil
@@ -333,9 +368,13 @@ func (l *LinuxHost) buildTCPRealityClientConfig(
 	}
 	settings.RealitySettings = realitySettings
 
+	port := inbound.Port
+	if dest.Port != nil {
+		port = *dest.Port
+	}
 	outbound.Settings.Vnext = []servercfg.ClientVnext{{
 		Address: dest.Host,
-		Port:    dest.Port,
+		Port:    port,
 		Users: []servercfg.ClientUser{{
 			Id:         client.Id,
 			Flow:       flowVision,
@@ -348,14 +387,11 @@ func (l *LinuxHost) buildTCPRealityClientConfig(
 }
 
 func (l *LinuxHost) buildXHTTPRealityClientConfig(
-	ctx context.Context,
 	client servercfg.Client,
 	inbound *servercfg.Inbound,
 	outbound *servercfg.ClientOutbound,
-	dest *models.Address,
+	dest models.Address,
 ) error {
-	_ = ctx
-
 	settings := outbound.StreamSettings
 	settings.Network = networkXHTTP
 	settings.XhttpSettings = getClientXHttpSettingsFromInbound(inbound.StreamSettings.XhttpSettings)
@@ -371,9 +407,13 @@ func (l *LinuxHost) buildXHTTPRealityClientConfig(
 	}
 	settings.RealitySettings = realitySettings
 
+	port := inbound.Port
+	if dest.Port != nil {
+		port = *dest.Port
+	}
 	outbound.Settings.Vnext = []servercfg.ClientVnext{{
 		Address: dest.Host,
-		Port:    dest.Port,
+		Port:    port,
 		Users: []servercfg.ClientUser{{
 			Id:         client.Id,
 			Flow:       "",
@@ -386,23 +426,24 @@ func (l *LinuxHost) buildXHTTPRealityClientConfig(
 }
 
 func (l *LinuxHost) buildPlainXHTTPClientConfig(
-	ctx context.Context,
 	client servercfg.Client,
 	inbound *servercfg.Inbound,
 	outbound *servercfg.ClientOutbound,
-	dest *models.Address,
+	dest models.Address,
 ) {
-	_ = ctx
-
 	settings := outbound.StreamSettings
 	settings.Network = networkXHTTP
 	settings.XhttpSettings = getClientXHttpSettingsFromInbound(inbound.StreamSettings.XhttpSettings)
 	settings.Security = securityNone
 	settings.RealitySettings = nil
 
+	port := inbound.Port
+	if dest.Port != nil {
+		port = *dest.Port
+	}
 	outbound.Settings.Vnext = []servercfg.ClientVnext{{
 		Address: dest.Host,
-		Port:    dest.Port,
+		Port:    port,
 		Users: []servercfg.ClientUser{{
 			Id:         client.Id,
 			Flow:       "",
@@ -413,14 +454,11 @@ func (l *LinuxHost) buildPlainXHTTPClientConfig(
 }
 
 func (l *LinuxHost) buildProxiedXHTTPClientConfig(
-	ctx context.Context,
 	client servercfg.Client,
 	inbound *servercfg.Inbound,
 	outbound *servercfg.ClientOutbound,
-	dest *models.Address,
+	dest models.Address,
 ) {
-	_ = ctx
-
 	path := ""
 	if inbound.StreamSettings.XhttpSettings != nil {
 		path = inbound.StreamSettings.XhttpSettings.Path
@@ -441,9 +479,13 @@ func (l *LinuxHost) buildProxiedXHTTPClientConfig(
 		ALPN:        []string{"h2"},
 	}
 
+	port := inbound.Port
+	if dest.Port != nil {
+		port = *dest.Port
+	}
 	outbound.Settings.Vnext = []servercfg.ClientVnext{{
 		Address: dest.Host,
-		Port:    dest.Port,
+		Port:    port,
 		Users: []servercfg.ClientUser{{
 			Id:         client.Id,
 			Flow:       "",
@@ -485,4 +527,17 @@ func (l *LinuxHost) clientRealitySettings(
 	settings.PublicKey = keyPair.Public
 
 	return settings, nil
+}
+
+func (l *LinuxHost) useServerAddrIfDestIsNull(dest *models.Address) (models.Address, error) {
+	if dest != nil {
+		return *dest, nil
+	}
+
+	serverDest, err := l.GetServerAddr()
+	if err != nil {
+		return models.Address{}, fmt.Errorf("GetServerAddr: %w", err)
+	}
+
+	return serverDest, nil
 }

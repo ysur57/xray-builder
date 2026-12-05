@@ -1,7 +1,6 @@
 package subcommands
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,7 +16,6 @@ import (
 )
 
 func Share( //revive:disable-line:cognitive-complexity,cyclomatic
-	ctx context.Context,
 	args models.Args,
 ) error {
 	if args.Share == nil {
@@ -43,13 +41,14 @@ func Share( //revive:disable-line:cognitive-complexity,cyclomatic
 
 	var dest *models.Address
 	if !lo.IsEmpty(args.Share.Dest) {
-		dest, err = models.NewAddressFromString(args.Share.Dest)
-		if err != nil {
-			return fmt.Errorf("url.Parse: %w", err)
+		parsedDest, parseErr := models.NewAddressFromString(args.Share.Dest)
+		if parseErr != nil {
+			return fmt.Errorf("url.Parse: %w", parseErr)
 		}
+		dest = &parsedDest
 	}
 
-	clientConfig, err := host.CreateClientConfig(ctx, client, serverConfig.FirstInbound(), dest)
+	clientConfig, err := host.CreateClientConfig(client, serverConfig.FirstInbound(), dest)
 	if err != nil {
 		return fmt.Errorf("host.CreateClientConfig: %w", err)
 	}
