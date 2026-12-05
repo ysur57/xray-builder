@@ -33,3 +33,5 @@ go.work
 /server*.json
 
 .env
+
+__debug_bin*

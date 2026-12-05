@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"strings"
 
 	"xray-builder/internal/linux"
@@ -41,7 +42,15 @@ func Share( //revive:disable-line:cognitive-complexity,cyclomatic
 		return fmt.Errorf("cfg.GetUser: %w", err)
 	}
 
-	clientConfig, err := host.CreateClientConfig(ctx, client, serverConfig.FirstInbound())
+	var dest *url.URL
+	if !lo.IsEmpty(args.Share.Dest) {
+		dest, err = url.Parse(args.Share.Dest)
+		if err != nil {
+			return fmt.Errorf("url.Parse: %w", err)
+		}
+	}
+
+	clientConfig, err := host.CreateClientConfig(ctx, client, serverConfig.FirstInbound(), dest)
 	if err != nil {
 		return fmt.Errorf("host.CreateClientConfig: %w", err)
 	}

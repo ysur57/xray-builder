@@ -5,11 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"xray-builder/internal/models"
@@ -20,12 +21,14 @@ const (
 	FileModeRead os.FileMode = 0o644
 	ShellPath                = "/usr/bin/sh"
 
-	realityClientPort = 443
-	securityNone      = "none"
-	securityReality   = "reality"
-	flowVision        = "xtls-rprx-vision"
-	networkTCP        = "tcp"
-	networkXHTTP      = "xhttp"
+	realityClientPort  = 443
+	securityNone       = "none"
+	securityReality    = "reality"
+	securityTLS        = "tls"
+	flowVision         = "xtls-rprx-vision"
+	networkTCP         = "tcp"
+	networkXHTTP       = "xhttp"
+	xhttpModeStreamOne = "stream-one"
 )
 
 var ErrEmptyPath = errors.New("empty path")
@@ -166,6 +169,7 @@ func (l *LinuxHost) CreateClientConfig(
 	ctx context.Context,
 	client servercfg.Client,
 	inbound *servercfg.Inbound,
+	dest *url.URL,
 ) (*servercfg.ClientConfig, error) {
 	transport, err := resolveClientTransport(inbound)
 	if err != nil {
@@ -178,12 +182,14 @@ func (l *LinuxHost) CreateClientConfig(
 	}
 	outbound := clientConfig.FirstOutbound()
 	switch {
+	case transport.security == securityNone && dest != nil:
+		err = l.buildProxiedXHTTPClientConfig(ctx, client, inbound, outbound, dest)
 	case transport.network == networkTCP:
-		err = l.buildTCPRealityClientConfig(ctx, client, inbound, outbound)
+		err = l.buildTCPRealityClientConfig(ctx, client, inbound, outbound, dest)
 	case transport.security == securityReality:
-		err = l.buildXHTTPRealityClientConfig(ctx, client, inbound, outbound)
+		err = l.buildXHTTPRealityClientConfig(ctx, client, inbound, outbound, dest)
 	default:
-		err = l.buildPlainXHTTPClientConfig(ctx, client, inbound, outbound)
+		err = l.buildPlainXHTTPClientConfig(ctx, client, inbound, outbound, dest)
 	}
 	if err != nil {
 		return nil, err
@@ -307,7 +313,11 @@ func (l *LinuxHost) buildTCPRealityClientConfig(
 	client servercfg.Client,
 	inbound *servercfg.Inbound,
 	outbound *servercfg.ClientOutbound,
+	dest *url.URL,
 ) error {
+	// TODO: remove ctx?
+	_ = ctx
+
 	settings := outbound.StreamSettings
 	settings.Network = networkTCP
 	settings.XhttpSettings = nil
@@ -323,7 +333,24 @@ func (l *LinuxHost) buildTCPRealityClientConfig(
 	}
 	settings.RealitySettings = realitySettings
 
-	return l.setClientEndpoint(ctx, outbound, client, "", realityClientPort, flowVision)
+	address := dest.Host
+	port, err := strconv.Atoi(dest.Port())
+	if err != nil {
+		return fmt.Errorf("strconv.Itoa: %w", err)
+	}
+
+	outbound.Settings.Vnext = []servercfg.ClientVnext{{
+		Address: address,
+		Port:    port,
+		Users: []servercfg.ClientUser{{
+			Id:         client.Id,
+			Flow:       "",
+			Encryption: "none",
+			Comment:    client.Comment,
+		}},
+	}}
+
+	return nil
 }
 
 func (l *LinuxHost) buildXHTTPRealityClientConfig(
@@ -331,10 +358,13 @@ func (l *LinuxHost) buildXHTTPRealityClientConfig(
 	client servercfg.Client,
 	inbound *servercfg.Inbound,
 	outbound *servercfg.ClientOutbound,
+	dest *url.URL,
 ) error {
+	_ = ctx
+
 	settings := outbound.StreamSettings
 	settings.Network = networkXHTTP
-	settings.XhttpSettings = inbound.StreamSettings.XhttpSettings
+	settings.XhttpSettings = getClientXHttpSettingsFromInbound(inbound.StreamSettings.XhttpSettings)
 	settings.Security = securityReality
 
 	realitySettings, err := l.clientRealitySettings(
@@ -347,38 +377,10 @@ func (l *LinuxHost) buildXHTTPRealityClientConfig(
 	}
 	settings.RealitySettings = realitySettings
 
-	return l.setClientEndpoint(ctx, outbound, client, "", realityClientPort, "")
-}
-
-func (l *LinuxHost) buildPlainXHTTPClientConfig(
-	ctx context.Context,
-	client servercfg.Client,
-	inbound *servercfg.Inbound,
-	outbound *servercfg.ClientOutbound,
-) error {
-	settings := outbound.StreamSettings
-	settings.Network = networkXHTTP
-	settings.XhttpSettings = inbound.StreamSettings.XhttpSettings
-	settings.Security = securityNone
-	settings.RealitySettings = nil
-
-	return l.setClientEndpoint(ctx, outbound, client, inbound.Listen, inbound.Port, "")
-}
-
-func (l *LinuxHost) setClientEndpoint(
-	ctx context.Context,
-	outbound *servercfg.ClientOutbound,
-	client servercfg.Client,
-	address string,
-	port int,
-	flow string,
-) error {
-	if address == "" || net.ParseIP(address).IsUnspecified() {
-		discovered, err := l.GetServerAddr(ctx)
-		if err != nil {
-			return fmt.Errorf("get server address: %w", err)
-		}
-		address = discovered
+	address := dest.Host
+	port, err := strconv.Atoi(dest.Port())
+	if err != nil {
+		return fmt.Errorf("strconv.Itoa: %w", err)
 	}
 
 	outbound.Settings.Vnext = []servercfg.ClientVnext{{
@@ -386,13 +388,105 @@ func (l *LinuxHost) setClientEndpoint(
 		Port:    port,
 		Users: []servercfg.ClientUser{{
 			Id:         client.Id,
-			Flow:       flow,
+			Flow:       "",
 			Encryption: "none",
 			Comment:    client.Comment,
 		}},
 	}}
 
 	return nil
+}
+
+func (l *LinuxHost) buildPlainXHTTPClientConfig(
+	ctx context.Context,
+	client servercfg.Client,
+	inbound *servercfg.Inbound,
+	outbound *servercfg.ClientOutbound,
+	dest *url.URL,
+) error {
+	_ = ctx
+
+	settings := outbound.StreamSettings
+	settings.Network = networkXHTTP
+	settings.XhttpSettings = getClientXHttpSettingsFromInbound(inbound.StreamSettings.XhttpSettings)
+	settings.Security = securityNone
+	settings.RealitySettings = nil
+
+	address := dest.Host
+	port, err := strconv.Atoi(dest.Port())
+	if err != nil {
+		return fmt.Errorf("strconv.Itoa: %w", err)
+	}
+
+	outbound.Settings.Vnext = []servercfg.ClientVnext{{
+		Address: address,
+		Port:    port,
+		Users: []servercfg.ClientUser{{
+			Id:         client.Id,
+			Flow:       "",
+			Encryption: "none",
+			Comment:    client.Comment,
+		}},
+	}}
+
+	return nil
+}
+
+func (l *LinuxHost) buildProxiedXHTTPClientConfig(
+	ctx context.Context,
+	client servercfg.Client,
+	inbound *servercfg.Inbound,
+	outbound *servercfg.ClientOutbound,
+	dest *url.URL,
+) error {
+	_ = ctx
+
+	path := ""
+	if inbound.StreamSettings.XhttpSettings != nil {
+		path = inbound.StreamSettings.XhttpSettings.Path
+	}
+
+	settings := outbound.StreamSettings
+	settings.Network = networkXHTTP
+	settings.Security = securityTLS
+	settings.RealitySettings = nil
+	settings.XhttpSettings = &servercfg.ClientXhttpSettings{
+		Path: path,
+		Host: dest.Host,
+		Mode: xhttpModeStreamOne,
+	}
+	settings.TLSSettings = &servercfg.ClientTLSSettings{
+		ServerName:  dest.Host,
+		Fingerprint: "firefox",
+		ALPN:        []string{"h2"},
+	}
+
+	address := dest.Host
+	port, err := strconv.Atoi(dest.Port())
+	if err != nil {
+		return fmt.Errorf("strconv.Itoa: %w", err)
+	}
+
+	outbound.Settings.Vnext = []servercfg.ClientVnext{{
+		Address: address,
+		Port:    port,
+		Users: []servercfg.ClientUser{{
+			Id:         client.Id,
+			Flow:       "",
+			Encryption: "none",
+			Comment:    client.Comment,
+		}},
+	}}
+
+	return nil
+}
+
+func getClientXHttpSettingsFromInbound(inbound *servercfg.XhttpSettingsObject) *servercfg.ClientXhttpSettings {
+	if inbound == nil {
+		return nil
+	}
+
+	return &servercfg.ClientXhttpSettings{Path: inbound.Path}
 }
 
 func (l *LinuxHost) clientRealitySettings(

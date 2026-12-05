@@ -18,10 +18,13 @@ sudo xray-builder --user alice disable
 sudo xray-builder --user alice enable
 xray-builder --user alice share --format link
 xray-builder --user alice share --format json
+xray-builder --user alice share --dest example.com
 sudo xray-builder --user alice remove
 ```
 
 User selectors accept a UUID or comment. Adding a user treats `--user` as the new user's comment.
+
+`--dest` overrides the address clients dial. It accepts `host` or `host:port` (default 443); for plain XHTTP it generates the TLS reverse-proxy client used in front of nginx/CDN.
 
 Preview a mutation without writing files, generating credentials, or restarting Xray:
 

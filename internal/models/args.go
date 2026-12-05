@@ -2,6 +2,7 @@ package models
 
 import (
 	"errors"
+	"net/url"
 	"strings"
 )
 
@@ -31,29 +32,45 @@ type UsersArgs struct {
 }
 
 type ShareArgs struct {
-	Format string `arg:"-f,--format" default:"link" help:"qr | json | link"`
+	Format string `arg:"-f,--format" default:"link"                                                help:"qr | json | link"` //revive:disable-line:line-length-limit
+	Dest   string `arg:"-d,--dest"   help:"endpoint clients dial: host or host:port (default 443)"`
 }
 
 type SetupArgs struct {
 	Destination string `arg:"-d,--destination,required" help:"destination and serverName in xray server config" placeholder:"rkn.gov.ru/"` //revive:disable-line:line-length-limit
 }
 
+var (
+	ErrMissingSubcommand      = errors.New("a subcommand is required")
+	ErrUserIsRequired         = errors.New("--user is required for this command")
+	ErrInvalidShareFormat     = errors.New("--format must be link, json, or qr")
+	ErrInvalidDest            = errors.New("--dest must be a valid URL")
+	ErrDryRunRequiresMutation = errors.New("--dry-run and --no-restart require a modifying command")
+)
+
 func (a *Args) Validate() error { //revive:disable-line:cognitive-complexity,cyclomatic
 	isUserCmd := a.Add != nil || a.Remove != nil || a.Enable != nil || a.Disable != nil || a.Share != nil
 	if !isUserCmd && a.Setup == nil && a.UserList == nil {
-		return errors.New("a subcommand is required")
+		return ErrMissingSubcommand
 	}
 
 	if isUserCmd && strings.TrimSpace(a.User) == "" {
-		return errors.New("--user is required for this command")
+		return ErrUserIsRequired
 	}
 
 	if a.Share != nil && a.Share.Format != "link" && a.Share.Format != "json" && a.Share.Format != "qr" {
-		return errors.New("--format must be link, json, or qr")
+		return ErrInvalidShareFormat
+	}
+
+	if a.Share != nil && a.Share.Dest != "" {
+		_, err := url.Parse(a.Share.Dest)
+		if err != nil {
+			return ErrInvalidDest
+		}
 	}
 
 	if (a.DryRun || a.NoRestart) && (a.UserList != nil || a.Share != nil) {
-		return errors.New("--dry-run and --no-restart require a modifying command")
+		return ErrDryRunRequiresMutation
 	}
 
 	return nil

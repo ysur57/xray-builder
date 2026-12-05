@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/samber/lo"
 )
@@ -61,8 +62,9 @@ type ClientOutbound struct {
 		Vnext []ClientVnext `json:"vnext"`
 	} `json:"settings,omitempty"`
 	StreamSettings *struct {
-		XhttpSettings   *XhttpSettingsObject   `json:"xhttpSettings,omitempty"`
+		XhttpSettings   *ClientXhttpSettings   `json:"xhttpSettings,omitempty"`
 		RealitySettings *ClientRealitySettings `json:"realitySettings,omitempty"`
+		TLSSettings     *ClientTLSSettings     `json:"tlsSettings,omitempty"`
 		Network         string                 `json:"network"`
 		Security        string                 `json:"security"`
 	} `json:"streamSettings,omitempty"`
@@ -76,6 +78,18 @@ type ClientRealitySettings struct {
 	ShortID     string `json:"shortId"`
 	SpiderX     string `json:"spiderX"`
 	Show        bool   `json:"show"`
+}
+
+type ClientTLSSettings struct {
+	ServerName  string   `json:"serverName"`
+	Fingerprint string   `json:"fingerprint"`
+	ALPN        []string `json:"alpn,omitempty"`
+}
+
+type ClientXhttpSettings struct {
+	Path string `json:"path"`
+	Host string `json:"host,omitempty"`
+	Mode string `json:"mode,omitempty"`
 }
 
 type ClientVnext struct {
@@ -162,13 +176,27 @@ func (outbound *ClientOutbound) addStreamSettingsQueryParamsTo(link *url.URL, sh
 		addQueryIfNonEmpty(&query, "sid", shortId)
 	}
 
+	addTLSSettingsQueryParamsTo(&query, streamSettings.Security, streamSettings.TLSSettings)
+
 	if streamSettings.Network == "xhttp" && streamSettings.XhttpSettings != nil {
 		addQueryIfNonEmpty(&query, "path", streamSettings.XhttpSettings.Path)
+		addQueryIfNonEmpty(&query, "host", streamSettings.XhttpSettings.Host)
+		addQueryIfNonEmpty(&query, "mode", streamSettings.XhttpSettings.Mode)
 	} else if usesReality {
 		addQueryIfNonEmpty(&query, "spx", realitySettings.SpiderX)
 	}
 
 	link.RawQuery = query.Encode()
+}
+
+func addTLSSettingsQueryParamsTo(query *url.Values, security string, settings *ClientTLSSettings) {
+	if security != "tls" || settings == nil {
+		return
+	}
+
+	addQueryIfNonEmpty(query, "sni", settings.ServerName)
+	addQueryIfNonEmpty(query, "fp", settings.Fingerprint)
+	addQueryIfNonEmpty(query, "alpn", strings.Join(settings.ALPN, ","))
 }
 
 func addQueryIfNonEmpty(query *url.Values, key, value string) {
