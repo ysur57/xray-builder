@@ -5,12 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"os/exec"
 	"os/user"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"xray-builder/internal/models"
@@ -169,7 +167,7 @@ func (l *LinuxHost) CreateClientConfig(
 	ctx context.Context,
 	client servercfg.Client,
 	inbound *servercfg.Inbound,
-	dest *url.URL,
+	dest *models.Address,
 ) (*servercfg.ClientConfig, error) {
 	transport, err := resolveClientTransport(inbound)
 	if err != nil {
@@ -183,13 +181,15 @@ func (l *LinuxHost) CreateClientConfig(
 	outbound := clientConfig.FirstOutbound()
 	switch {
 	case transport.security == securityNone && dest != nil:
-		err = l.buildProxiedXHTTPClientConfig(ctx, client, inbound, outbound, dest)
+		l.buildProxiedXHTTPClientConfig(ctx, client, inbound, outbound, dest)
+		err = nil
 	case transport.network == networkTCP:
 		err = l.buildTCPRealityClientConfig(ctx, client, inbound, outbound, dest)
 	case transport.security == securityReality:
 		err = l.buildXHTTPRealityClientConfig(ctx, client, inbound, outbound, dest)
 	default:
-		err = l.buildPlainXHTTPClientConfig(ctx, client, inbound, outbound, dest)
+		l.buildPlainXHTTPClientConfig(ctx, client, inbound, outbound, dest)
+		err = nil
 	}
 	if err != nil {
 		return nil, err
@@ -313,7 +313,7 @@ func (l *LinuxHost) buildTCPRealityClientConfig(
 	client servercfg.Client,
 	inbound *servercfg.Inbound,
 	outbound *servercfg.ClientOutbound,
-	dest *url.URL,
+	dest *models.Address,
 ) error {
 	// TODO: remove ctx?
 	_ = ctx
@@ -333,18 +333,12 @@ func (l *LinuxHost) buildTCPRealityClientConfig(
 	}
 	settings.RealitySettings = realitySettings
 
-	address := dest.Host
-	port, err := strconv.Atoi(dest.Port())
-	if err != nil {
-		return fmt.Errorf("strconv.Itoa: %w", err)
-	}
-
 	outbound.Settings.Vnext = []servercfg.ClientVnext{{
-		Address: address,
-		Port:    port,
+		Address: dest.Host,
+		Port:    dest.Port,
 		Users: []servercfg.ClientUser{{
 			Id:         client.Id,
-			Flow:       "",
+			Flow:       flowVision,
 			Encryption: "none",
 			Comment:    client.Comment,
 		}},
@@ -358,7 +352,7 @@ func (l *LinuxHost) buildXHTTPRealityClientConfig(
 	client servercfg.Client,
 	inbound *servercfg.Inbound,
 	outbound *servercfg.ClientOutbound,
-	dest *url.URL,
+	dest *models.Address,
 ) error {
 	_ = ctx
 
@@ -377,15 +371,9 @@ func (l *LinuxHost) buildXHTTPRealityClientConfig(
 	}
 	settings.RealitySettings = realitySettings
 
-	address := dest.Host
-	port, err := strconv.Atoi(dest.Port())
-	if err != nil {
-		return fmt.Errorf("strconv.Itoa: %w", err)
-	}
-
 	outbound.Settings.Vnext = []servercfg.ClientVnext{{
-		Address: address,
-		Port:    port,
+		Address: dest.Host,
+		Port:    dest.Port,
 		Users: []servercfg.ClientUser{{
 			Id:         client.Id,
 			Flow:       "",
@@ -402,8 +390,8 @@ func (l *LinuxHost) buildPlainXHTTPClientConfig(
 	client servercfg.Client,
 	inbound *servercfg.Inbound,
 	outbound *servercfg.ClientOutbound,
-	dest *url.URL,
-) error {
+	dest *models.Address,
+) {
 	_ = ctx
 
 	settings := outbound.StreamSettings
@@ -412,15 +400,9 @@ func (l *LinuxHost) buildPlainXHTTPClientConfig(
 	settings.Security = securityNone
 	settings.RealitySettings = nil
 
-	address := dest.Host
-	port, err := strconv.Atoi(dest.Port())
-	if err != nil {
-		return fmt.Errorf("strconv.Itoa: %w", err)
-	}
-
 	outbound.Settings.Vnext = []servercfg.ClientVnext{{
-		Address: address,
-		Port:    port,
+		Address: dest.Host,
+		Port:    dest.Port,
 		Users: []servercfg.ClientUser{{
 			Id:         client.Id,
 			Flow:       "",
@@ -428,8 +410,6 @@ func (l *LinuxHost) buildPlainXHTTPClientConfig(
 			Comment:    client.Comment,
 		}},
 	}}
-
-	return nil
 }
 
 func (l *LinuxHost) buildProxiedXHTTPClientConfig(
@@ -437,8 +417,8 @@ func (l *LinuxHost) buildProxiedXHTTPClientConfig(
 	client servercfg.Client,
 	inbound *servercfg.Inbound,
 	outbound *servercfg.ClientOutbound,
-	dest *url.URL,
-) error {
+	dest *models.Address,
+) {
 	_ = ctx
 
 	path := ""
@@ -461,15 +441,9 @@ func (l *LinuxHost) buildProxiedXHTTPClientConfig(
 		ALPN:        []string{"h2"},
 	}
 
-	address := dest.Host
-	port, err := strconv.Atoi(dest.Port())
-	if err != nil {
-		return fmt.Errorf("strconv.Itoa: %w", err)
-	}
-
 	outbound.Settings.Vnext = []servercfg.ClientVnext{{
-		Address: address,
-		Port:    port,
+		Address: dest.Host,
+		Port:    dest.Port,
 		Users: []servercfg.ClientUser{{
 			Id:         client.Id,
 			Flow:       "",
@@ -477,8 +451,6 @@ func (l *LinuxHost) buildProxiedXHTTPClientConfig(
 			Comment:    client.Comment,
 		}},
 	}}
-
-	return nil
 }
 
 func getClientXHttpSettingsFromInbound(inbound *servercfg.XhttpSettingsObject) *servercfg.ClientXhttpSettings {

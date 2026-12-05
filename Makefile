@@ -35,9 +35,6 @@ run:
 test:
 	$(GO) test -count=1 ./...
 
-test-integration:
-	$(GO) test -count=1 -tags=integration ./test/...
-
 # Instrument CLI binaries built by the integration tests and collect their counters.
 coverage:
 	@set -eu; \

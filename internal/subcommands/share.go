@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"strings"
 
 	"xray-builder/internal/linux"
@@ -42,9 +41,9 @@ func Share( //revive:disable-line:cognitive-complexity,cyclomatic
 		return fmt.Errorf("cfg.GetUser: %w", err)
 	}
 
-	var dest *url.URL
+	var dest *models.Address
 	if !lo.IsEmpty(args.Share.Dest) {
-		dest, err = url.Parse(args.Share.Dest)
+		dest, err = models.NewAddressFromString(args.Share.Dest)
 		if err != nil {
 			return fmt.Errorf("url.Parse: %w", err)
 		}

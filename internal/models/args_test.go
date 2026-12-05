@@ -37,19 +37,21 @@ func TestParseArgs_Validate(t *testing.T) {
 			},
 			expectedError: models.ErrInvalidShareFormat,
 		},
-		// TODO: more data
-		// {
-		// 	name: "invalid dest",
-		// 	input: models.Args{
-		// 		Share: &models.ShareArgs{Format: "link", Dest: "invalid_url"},
-		// 		User:  "user",
-		// 	},
-		// 	expectedError: models.ErrInvalidDest,
-		// },
+		{
+			name: "invalid dest",
+			input: models.Args{
+				Share: &models.ShareArgs{Format: "link", Dest: "invalid_url"},
+				User:  "user",
+			},
+			expectedError: models.ErrInvalidDest,
+		},
 		{
 			name: "dry run without mutation",
 			input: models.Args{
-				Share:  &models.ShareArgs{Format: "link", Dest: "valid"},
+				Share: &models.ShareArgs{
+					Format: "link",
+					Dest:   "example.com:443",
+				},
 				DryRun: true,
 				User:   "user",
 			},
@@ -61,7 +63,7 @@ func TestParseArgs_Validate(t *testing.T) {
 			t.Parallel()
 
 			err := tc.input.Validate()
-			require.ErrorIs(t, tc.expectedError, err)
+			require.ErrorIs(t, err, tc.expectedError)
 		})
 	}
 }

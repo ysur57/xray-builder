@@ -2,7 +2,6 @@ package models
 
 import (
 	"errors"
-	"net/url"
 	"strings"
 )
 
@@ -63,7 +62,7 @@ func (a *Args) Validate() error { //revive:disable-line:cognitive-complexity,cyc
 	}
 
 	if a.Share != nil && a.Share.Dest != "" {
-		_, err := url.Parse(a.Share.Dest)
+		_, err := NewAddressFromString(a.Share.Dest)
 		if err != nil {
 			return ErrInvalidDest
 		}
