@@ -12,6 +12,7 @@ import (
 	"xray-builder/internal/servercfg"
 	"xray-builder/test/testcli"
 
+	"github.com/skip2/go-qrcode"
 	"github.com/stretchr/testify/require"
 )
 
@@ -231,8 +232,23 @@ func TestShare_QR(t *testing.T) {
 	res := testcli.RunCommand(t, cmd)
 	require.Equal(t, 0, res.ExitCode, "stderr: %s", res.Stderr)
 	require.Empty(t, res.Stderr)
-	require.NotEmpty(t, res.Stdout)
-	// TODO: verify QR code output
+
+	expectedLink := strings.Join([]string{
+		"vless://carol-id@proxy.example.com:443",
+		"?encryption=none",
+		"&flow=xtls-rprx-vision",
+		"&fp=firefox",
+		"&pbk=fixture-public-key",
+		"&security=reality",
+		"&sid=2",
+		"&sni=example.org",
+		"&spx=%2F",
+		"&type=tcp#reality-tcp",
+	}, "")
+
+	expectedQR, err := qrcode.New(expectedLink, qrcode.Medium)
+	require.NoError(t, err)
+	require.Equal(t, expectedQR.ToSmallString(false)+"\n", res.Stdout)
 }
 
 func TestShare_XHTTPReality(t *testing.T) {
