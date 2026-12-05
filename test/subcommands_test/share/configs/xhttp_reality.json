@@ -1,0 +1,72 @@
+{
+  "stats": {},
+  "log": {
+    "loglevel": "warning"
+  },
+  "api": {},
+  "routing": {
+    "domainStrategy": "IPIfNonMatch",
+    "rules": [
+      {
+        "type": "field",
+        "port": "53",
+        "outboundTag": "direct"
+      }
+    ]
+  },
+  "outbounds": [
+    {
+      "protocol": "freedom",
+      "tag": "direct"
+    }
+  ],
+  "inbounds": [
+    {
+      "listen": "0.0.0.0",
+      "port": 443,
+      "protocol": "vless",
+      "settings": {
+        "decryption": "none",
+        "clients": [
+          {
+            "id": "carol-id",
+            "flow": "",
+            "shortId": "2",
+            "email": "carol"
+          }
+        ]
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": ["http", "tls"]
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "security": "reality",
+        "xhttpSettings": {
+          "path": "/xh"
+        },
+        "realitySettings": {
+          "dest": "example.org:443",
+          "privateKey": "existing-private-key",
+          "minClientVer": "",
+          "maxClientVer": "",
+          "serverNames": ["example.org"],
+          "shortIds": ["2"],
+          "xver": 0,
+          "maxTimeDiff": 0,
+          "show": false
+        }
+      }
+    }
+  ],
+  "policy": {
+    "system": {},
+    "levels": {
+      "0": {
+        "handshake": 3,
+        "connIdle": 180
+      }
+    }
+  }
+}

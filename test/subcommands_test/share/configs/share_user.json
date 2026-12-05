@@ -31,13 +31,13 @@
           {
             "id": "carol-id",
             "flow": "xtls-rprx-vision",
-            "shortId": "2222222222222222",
+            "shortId": "2",
             "email": "carol"
           },
           {
             "id": "alice-id",
             "flow": "xtls-rprx-vision",
-            "shortId": "1111111111111111",
+            "shortId": "1",
             "email": "alice"
           }
         ]
@@ -55,7 +55,7 @@
           "minClientVer": "",
           "maxClientVer": "",
           "serverNames": ["example.org"],
-          "shortIds": ["2222222222222222", "1111111111111111"],
+          "shortIds": ["2", "1"],
           "xver": 0,
           "maxTimeDiff": 0,
           "show": false

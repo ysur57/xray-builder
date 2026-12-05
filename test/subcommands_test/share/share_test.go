@@ -49,7 +49,7 @@ func TestShare_FormatDefaultsToUrl(t *testing.T) {
 		"&fp=firefox",
 		"&pbk=fixture-public-key",
 		"&security=reality",
-		"&sid=2222222222222222",
+		"&sid=2",
 		"&sni=example.org",
 		"&spx=%2F",
 		"&type=tcp#reality-tcp",
@@ -94,7 +94,7 @@ func TestShare_DestPort(t *testing.T) {
 		"&fp=firefox",
 		"&pbk=fixture-public-key",
 		"&security=reality",
-		"&sid=2222222222222222",
+		"&sid=2",
 		"&sni=example.org",
 		"&spx=%2F",
 		"&type=tcp#reality-tcp",
@@ -140,7 +140,7 @@ func TestShare_FallsBackToServerAddress(t *testing.T) {
 		"&fp=firefox",
 		"&pbk=fixture-public-key",
 		"&security=reality",
-		"&sid=2222222222222222",
+		"&sid=2",
 		"&sni=example.org",
 		"&spx=%2F",
 		"&type=tcp#reality-tcp",
@@ -200,7 +200,7 @@ func TestShare_JSON(t *testing.T) {
 	realitySettings := outbound.StreamSettings.RealitySettings
 	require.Equal(t, "example.org", realitySettings.ServerName)
 	require.Equal(t, "fixture-public-key", realitySettings.PublicKey)
-	require.Equal(t, "1111111111111111", realitySettings.ShortID)
+	require.Equal(t, "1", realitySettings.ShortID)
 	require.Equal(t, "firefox", realitySettings.Fingerprint)
 	require.Equal(t, "/", realitySettings.SpiderX)
 }
@@ -233,6 +233,146 @@ func TestShare_QR(t *testing.T) {
 	require.Empty(t, res.Stderr)
 	require.NotEmpty(t, res.Stdout)
 	// TODO: verify QR code output
+}
+
+func TestShare_XHTTPReality(t *testing.T) {
+	t.Parallel()
+
+	executable := testcli.BuildBinary(t)
+
+	configPath := filepath.Join(t.TempDir(), "server.json")
+	require.NoError(t, os.WriteFile(configPath, testcli.ReadConfig(t, "xhttp_reality.json"), linux.FileModeRead))
+
+	keypairPath := filepath.Join(t.TempDir(), "keypair.json")
+	require.NoError(t, os.WriteFile(keypairPath, testcli.ReadConfig(t, "keypair.json"), linux.FileModeRead))
+
+	cmd := exec.CommandContext(t.Context(),
+		executable,
+		"share",
+		"--user", "carol",
+		"--config", configPath,
+		"--keypair", keypairPath,
+		"--dest", "proxy.example.com:443",
+	)
+	cmd.Dir = testcli.ModuleRoot(t)
+
+	res := testcli.RunCommand(t, cmd)
+	require.Equal(t, 0, res.ExitCode, "stderr: %s", res.Stderr)
+	require.Empty(t, res.Stderr)
+
+	expectedUrl := strings.Join([]string{
+		"vless://carol-id@proxy.example.com:443",
+		"?encryption=none",
+		"&fp=firefox",
+		"&path=%2Fxh",
+		"&pbk=fixture-public-key",
+		"&security=reality",
+		"&sid=2",
+		"&sni=example.org",
+		"&type=xhttp#reality-xhttp",
+		"\n",
+	}, "")
+	require.Equal(t, expectedUrl, res.Stdout)
+}
+
+func TestShare_XHTTPProxied(t *testing.T) {
+	t.Parallel()
+
+	executable := testcli.BuildBinary(t)
+
+	configPath := filepath.Join(t.TempDir(), "server.json")
+	require.NoError(t, os.WriteFile(configPath, testcli.ReadConfig(t, "xhttp_proxied.json"), linux.FileModeRead))
+
+	keypairPath := filepath.Join(t.TempDir(), "keypair.json")
+	require.NoError(t, os.WriteFile(keypairPath, testcli.ReadConfig(t, "keypair.json"), linux.FileModeRead))
+
+	cmd := exec.CommandContext(t.Context(),
+		executable,
+		"share",
+		"--user", "carol",
+		"--config", configPath,
+		"--keypair", keypairPath,
+		"--dest", "proxy.example.com:443",
+	)
+	cmd.Dir = testcli.ModuleRoot(t)
+
+	res := testcli.RunCommand(t, cmd)
+	require.Equal(t, 0, res.ExitCode, "stderr: %s", res.Stderr)
+	require.Empty(t, res.Stderr)
+
+	expectedUrl := "vless://carol-id@proxy.example.com:443" +
+		"?alpn=h2&encryption=none&fp=firefox&host=proxy.example.com" +
+		"&mode=stream-one&path=%2Fxh&security=tls&sni=proxy.example.com" +
+		"&type=xhttp#xhttp\n"
+	require.Equal(t, expectedUrl, res.Stdout)
+}
+
+func TestShare_ErrorIfInboundUnsupported(t *testing.T) {
+	t.Parallel()
+
+	executable := testcli.BuildBinary(t)
+
+	configPath := filepath.Join(t.TempDir(), "server.json")
+	require.NoError(t, os.WriteFile(configPath, testcli.ReadConfig(t, "unsupported_inbound.json"), linux.FileModeRead))
+
+	keypairPath := filepath.Join(t.TempDir(), "keypair.json")
+	require.NoError(t, os.WriteFile(keypairPath, testcli.ReadConfig(t, "keypair.json"), linux.FileModeRead))
+
+	cmd := exec.CommandContext(t.Context(),
+		executable,
+		"share",
+		"--user", "carol",
+		"--config", configPath,
+		"--keypair", keypairPath,
+		"--dest", "proxy.example.com:443",
+	)
+	cmd.Dir = testcli.ModuleRoot(t)
+
+	res := testcli.RunCommand(t, cmd)
+	require.Equal(t, 1, res.ExitCode)
+	require.Empty(t, res.Stdout)
+	require.Equal(t,
+		"host.CreateClientConfig: unsupported inbound: protocol=\"vless\" network=\"ws\" security=\"reality\"\n",
+		res.Stderr,
+	)
+}
+
+func TestShare_XHTTPWithoutDest(t *testing.T) {
+	t.Parallel()
+	// TODO: share without --dest panics on a nil destination.
+	// Plain XHTTP should fall back to the inbound listen address and port.
+	t.Skip("TODO: share without --dest panics on a nil destination")
+
+	executable := testcli.BuildBinary(t)
+
+	configPath := filepath.Join(t.TempDir(), "server.json")
+	require.NoError(t, os.WriteFile(configPath, testcli.ReadConfig(t, "xhttp_proxied.json"), linux.FileModeRead))
+
+	keypairPath := filepath.Join(t.TempDir(), "keypair.json")
+	require.NoError(t, os.WriteFile(keypairPath, testcli.ReadConfig(t, "keypair.json"), linux.FileModeRead))
+
+	cmd := exec.CommandContext(t.Context(),
+		executable,
+		"share",
+		"--user", "carol",
+		"--config", configPath,
+		"--keypair", keypairPath,
+	)
+	cmd.Dir = testcli.ModuleRoot(t)
+
+	res := testcli.RunCommand(t, cmd)
+	require.Equal(t, 0, res.ExitCode, "stderr: %s", res.Stderr)
+	require.Empty(t, res.Stderr)
+
+	expectedUrl := strings.Join([]string{
+		"vless://carol-id@127.0.0.1:443",
+		"?encryption=none",
+		"&path=%2Fxh",
+		"&security=none",
+		"&type=xhttp#xhttp",
+		"\n",
+	}, "")
+	require.Equal(t, expectedUrl, res.Stdout)
 }
 
 func TestShare_ErrorIfUserNotFound(t *testing.T) {
