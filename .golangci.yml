@@ -95,6 +95,13 @@ linters:
   exclusions:
     generated: disable
     rules:
+      - path: '^test/'
+        linters:
+          - varnamelen
+      - path: '^test/'
+        text: '^package-naming:'
+        linters:
+          - revive
       - path: '_test\.go$'
         linters:
           - varnamelen
