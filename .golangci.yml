@@ -1,0 +1,143 @@
+version: "2"
+
+run:
+  tests: true
+  modules-download-mode: readonly
+
+linters:
+  default: all
+  disable:
+    - exhaustruct
+    - gomodguard
+    - wsl
+    - wsl_v5
+    - lll
+    - gocyclo
+    - cyclop
+    - gocognit
+    - funlen
+    - exhaustruct_v5
+    - errcheck
+    - err113
+    - dogsled
+    - depguard
+    - godox
+  settings:
+    depguard:
+      rules:
+        project:
+          list-mode: strict
+          allow:
+            - $gostd
+            - xray-builder$
+            - xray-builder/
+            - github.com/alexflint/go-arg$
+            - github.com/google/uuid$
+            - github.com/samber/lo$
+            - github.com/skip2/go-qrcode$
+    errcheck:
+      check-blank: true
+      check-type-assertions: true
+      disable-default-exclusions: true
+    goconst:
+      ignore-string-values:
+        - '^xhttp$'
+      exclude-types:
+        - Call
+        - CompositeLit
+    gocritic:
+      enable-all: true
+      disabled-checks:
+        - whyNoLint
+    gosec:
+      excludes:
+        - G204
+        - G304
+        - G702
+    govet:
+      enable-all: true
+    nolintlint:
+      require-explanation: false
+      require-specific: true
+    revive:
+      enable-all-rules: true
+      rules:
+        - name: add-constant
+          disabled: true
+        - name: cognitive-complexity
+          exclude: [TEST]
+        - name: line-length-limit
+          arguments: [120]
+        - name: package-comments
+          disabled: true
+        - name: unhandled-error
+          arguments: ['^fmt\.Println$', '^fmt\.Printf$', '^fmt\.Fprintln$', '^fmt\.Fprintf$']
+        - name: var-naming
+          disabled: true
+        - name: nested-structs
+          exclude: [TEST]
+        - name: exported
+          disabled: true
+        - name: nested-structs
+          disabled: true
+        - name: line-length-limit
+          arguments:
+            - max: 120
+              excludes:
+                - '^\s*//'
+        - name: function-length
+          exclude: [TEST]
+    staticcheck:
+      checks:
+        - all
+        - '-ST1000'
+        - '-ST1003'
+  exclusions:
+    generated: disable
+    rules:
+      - path: '^test/'
+        linters:
+          - varnamelen
+      - path: '^test/'
+        text: '^package-naming:'
+        linters:
+          - revive
+      - path: '_test\.go$'
+        linters:
+          - varnamelen
+      - path: '^(cmd/xray-builder|internal/subcommands)/'
+        linters:
+          - forbidigo
+      - path: '^(cmd/xray-builder|internal/subcommands|internal/linux)/'
+        text: '^hugeParam: args is heavy'
+        linters:
+          - gocritic
+      - path: '^cmd/xray-builder/'
+        linters:
+          - wrapcheck
+      - path: '^internal/models/args\.go$'
+        text: '^fieldalignment: Args\b'
+        linters:
+          - govet
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    gofumpt:
+      module-path: xray-builder
+      extra:
+        group-params: true
+        clothe-returns: true
+        balance-calls: true
+    goimports:
+      local-prefixes:
+        - xray-builder
+  exclusions:
+    generated: disable
+
+issues:
+  fix: false
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false

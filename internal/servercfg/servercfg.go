@@ -1,0 +1,169 @@
+package servercfg
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"xray-builder/internal/models"
+
+	"github.com/google/uuid"
+	"github.com/samber/lo"
+)
+
+var ErrUserNotFound = errors.New("user not found")
+
+type LogObject struct {
+	LogLevel string `json:"loglevel"`
+}
+
+type RealitySettingsObject struct {
+	Dest         string   `json:"dest"`
+	PrivateKey   string   `json:"privateKey"`
+	MinClientVer string   `json:"minClientVer"`
+	MaxClientVer string   `json:"maxClientVer"`
+	ServerNames  []string `json:"serverNames"`
+	ShortIds     []string `json:"shortIds"`
+	Xver         int      `json:"xver"`
+	MaxTimeDiff  int      `json:"maxTimeDiff"`
+	Show         bool     `json:"show"`
+}
+
+type XhttpSettingsObject struct {
+	Path string `json:"path"`
+}
+
+type ServerConfig struct {
+	Stats            struct{}  `json:"stats"`
+	Log              LogObject `json:"log"`
+	configsDirectory string
+	Api              ApiConfig     `json:"api"`
+	Routing          RoutingObject `json:"routing"`
+	Outbounds        []Outbound    `json:"outbounds"`
+	Inbounds         []Inbound     `json:"inbounds"`
+	Policy           PolicyObject  `json:"policy"`
+}
+
+type ApiConfig struct {
+	Tag      string   `json:"tag,omitempty"`
+	Listen   string   `json:"listen,omitempty"`
+	Services []string `json:"services,omitempty"`
+}
+
+func NewClient(shortId, comment, network string) *Client {
+	flow := "xtls-rprx-vision"
+	if network == "xhttp" {
+		flow = ""
+	}
+
+	return &Client{
+		Comment: comment,
+		ShortId: shortId,
+		Id:      uuid.New().String(),
+		Flow:    flow,
+	}
+}
+
+func NewServerConfig(configsDirectory string) *ServerConfig {
+	return &ServerConfig{
+		configsDirectory: configsDirectory,
+	}
+}
+
+func (s *ServerConfig) FirstInbound() *Inbound {
+	return &s.Inbounds[0]
+}
+
+func (s *ServerConfig) ReadName() (string, error) {
+	name, err := os.ReadFile(filepath.Join(s.configsDirectory, "name"))
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("os.ReadFile: %w", err)
+	}
+
+	return strings.TrimSpace(string(name)), nil
+}
+
+func (s *ServerConfig) AppendClient(
+	client *Client,
+) {
+	inbound := s.FirstInbound()
+	inbound.Settings.Clients = append(inbound.Settings.Clients, *client)
+	inbound.StreamSettings.RealitySettings.ShortIds = append(
+		inbound.StreamSettings.RealitySettings.ShortIds,
+		client.ShortId,
+	)
+}
+
+func (s *ServerConfig) SetupServer(
+	keyPair *models.KeyPair,
+	destination string,
+) {
+	s.FirstInbound().StreamSettings.RealitySettings.PrivateKey = keyPair.Private
+	inbound := s.FirstInbound()
+	inbound.StreamSettings.RealitySettings.Dest = destination + ":443"
+	inbound.StreamSettings.RealitySettings.ServerNames = []string{destination}
+}
+
+func (s *ServerConfig) GetUsers() []Client {
+	return s.FirstInbound().Settings.Clients
+}
+
+func (s *ServerConfig) GetUser(userIdOrComment string) (Client, error) {
+	inbound := s.FirstInbound()
+
+	client, isFound := lo.Find(inbound.Settings.Clients, func(user Client) bool {
+		return user.Comment == userIdOrComment || user.Id == userIdOrComment
+	})
+
+	if !isFound {
+		return Client{}, ErrUserNotFound
+	}
+
+	return client, nil
+}
+
+func (s *ServerConfig) RemoveUser(userIdOrComment string) (Client, error) {
+	inbound := s.FirstInbound()
+	user, err := s.GetUser(userIdOrComment)
+	if err != nil {
+		return Client{}, fmt.Errorf("GetUser: %w", err)
+	}
+
+	inbound.StreamSettings.RealitySettings.removeShortID(user.ShortId)
+
+	inbound.Settings.Clients = lo.Filter(inbound.Settings.Clients, func(c Client, _ int) bool {
+		return c.Id != user.Id
+	})
+
+	return user, nil
+}
+
+func (s *ServerConfig) ToggleUserEnabled(userComment string, isEnabled bool) (Client, error) { //revive:disable-line:flag-parameter,line-length-limit
+	settings := &s.FirstInbound().StreamSettings.RealitySettings
+
+	user, err := s.GetUser(userComment)
+	if err != nil {
+		return Client{}, fmt.Errorf("GetUser: %w", err)
+	}
+
+	if isEnabled {
+		if !lo.Contains(settings.ShortIds, user.ShortId) {
+			settings.ShortIds = append(settings.ShortIds, user.ShortId)
+		}
+	} else {
+		settings.removeShortID(user.ShortId)
+	}
+
+	return user, nil
+}
+
+func (r *RealitySettingsObject) removeShortID(shortID string) {
+	r.ShortIds = lo.Filter(r.ShortIds, func(item string, _ int) bool {
+		return item != shortID
+	})
+}
