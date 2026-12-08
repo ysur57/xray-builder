@@ -143,6 +143,20 @@ port_listener() {
     ss -H -ltnp "sport = :$1" 2>/dev/null || true
 }
 
+wait_for_listener() {
+    local port=$1
+    local tries=${2:-20}
+    local i=0
+    while [ "$i" -lt "$tries" ]; do
+        if ss -H -ltn "sport = :$port" | grep -q .; then
+            return 0
+        fi
+        sleep 0.5
+        i=$((i + 1))
+    done
+    return 1
+}
+
 cleanup_file() {
     if [ -n "${1:-}" ]; then
         rm -f -- "$1"
@@ -173,8 +187,13 @@ rollback_xray() {
         rm -f -- "$XRAY_KEYPAIR"
     fi
 
-    systemctl restart xray || true
-    warn "restored the previous Xray config and keypair"
+    if [ "$HAD_CONFIG" -eq 1 ]; then
+        systemctl restart xray || true
+        warn "restored the previous Xray config and keypair"
+    else
+        systemctl stop xray || true
+        warn "removed the new Xray config; there was no previous config to restore"
+    fi
 }
 
 on_error() {
@@ -446,14 +465,25 @@ restart_xray() {
     log "restarting Xray"
     systemctl enable xray
     systemctl restart xray
+
+    if ! wait_for_listener 443 20; then
+        warn "Xray did not listen on 443 within 10 seconds"
+        systemctl status xray --no-pager -l || true
+        journalctl -u xray -n 30 --no-pager || true
+        die "Xray failed to start"
+    fi
 }
 
 verify() {
     log "verifying listeners"
     local port
     for port in 80 443 8443; do
-        ss -H -ltn "sport = :$port" | grep -q . ||
+        if ! wait_for_listener "$port" 20; then
+            if [ "$port" != "443" ]; then
+                systemctl status nginx --no-pager -l || true
+            fi
             die "nothing is listening on port $port"
+        fi
     done
 
     log "verifying the REALITY target"
