@@ -51,7 +51,7 @@ and nginx serves the decoy site on 127.0.0.1:8443.
 Options:
   -d, --domain DOMAIN   Domain whose A record points at this host (required)
   -e, --email EMAIL     Let's Encrypt account email (optional)
-  -u, --user USER       First client comment; its share link is printed
+  -u, --user USER       First client comment (default: default); its link is printed
       --force           Replace a foreign nginx site or Xray config
   -h, --help            Show this help
 EOF
@@ -367,9 +367,12 @@ nginx_final() {
 
     local rendered
     rendered=$(mktemp)
-    sed -e "s|__DOMAIN__|$DOMAIN|g" \
-        -e "s|__WEB_ROOT__|$WEB_ROOT|g" \
-        "$SCRIPT_DIR/nginx.conf" > "$rendered"
+    {
+        printf '%s\n' "$NGINX_SITE_MARKER"
+        sed -e "s|__DOMAIN__|$DOMAIN|g" \
+            -e "s|__WEB_ROOT__|$WEB_ROOT|g" \
+            "$SCRIPT_DIR/nginx.conf"
+    } > "$rendered"
     strip_ipv6_listen "$rendered"
     install -m 0644 "$rendered" "$site"
     rm -f "$rendered"
@@ -380,8 +383,8 @@ nginx_final() {
 }
 
 generate_xray_config() {
-    TMP_XRAY_CONFIG=$(mktemp)
-    TMP_XRAY_KEYPAIR=$(mktemp)
+    TMP_XRAY_CONFIG=$(mktemp --suffix=.json)
+    TMP_XRAY_KEYPAIR=$(mktemp --suffix=.json)
 
     log "generating the Xray config"
     "$XRAY_BUILDER" --no-restart \
@@ -398,10 +401,8 @@ validate_xray_config() {
 
 add_user_and_print_link() {
     if [ -z "$CLIENT_USER" ]; then
-        log "no --user given; add a client later with:"
-        printf '  xray-builder --user alice add\n'
-        printf '  xray-builder --user alice share --dest %s\n' "$DOMAIN"
-        return 0
+        CLIENT_USER="default"
+        warn "no --user given; creating a client named 'default'"
     fi
 
     log "adding user $CLIENT_USER"
@@ -502,8 +503,8 @@ main() {
     issue_certificate
     nginx_final
     generate_xray_config
-    validate_xray_config
     add_user_and_print_link
+    validate_xray_config
     install_xray_config
     restart_xray
     verify
