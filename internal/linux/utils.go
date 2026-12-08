@@ -11,10 +11,10 @@ import (
 	"xray-builder/internal/servercfg"
 )
 
-func NewEmptyConfig() (*servercfg.ServerConfig, error) {
+func NewEmptyConfig(templateConfigPath string) (*servercfg.ServerConfig, error) {
 	configDir := resolveConfigPath()
 	config := servercfg.ServerConfig{}
-	err := ReadJson(configDir+"/server.template.json", &config)
+	err := ReadJson(configDir+"/"+templateConfigPath, &config)
 	if err != nil {
 		return nil, fmt.Errorf("ReadJson: %w", err)
 	}

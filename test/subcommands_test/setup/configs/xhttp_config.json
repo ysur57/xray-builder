@@ -1,0 +1,103 @@
+{
+    "stats": {},
+    "log": {
+        "loglevel": "none"
+    },
+    "api": {
+        "tag": "api",
+        "listen": "127.0.0.1:8080",
+        "services": [
+            "HandlerService",
+            "LoggerService",
+            "StatsService"
+        ]
+    },
+    "routing": {
+        "domainStrategy": "IPIfNonMatch",
+        "rules": [
+            {
+                "type": "field",
+                "domain": [
+                    "domain:ru"
+                ],
+                "outboundTag": "block"
+            },
+            {
+                "type": "field",
+                "domain": [
+                    "geosite:category-ads-all"
+                ],
+                "outboundTag": "block"
+            },
+            {
+                "type": "field",
+                "ip": [
+                    "geoip:cn"
+                ],
+                "outboundTag": "block"
+            }
+        ]
+    },
+    "outbounds": [
+        {
+            "protocol": "freedom",
+            "tag": "direct"
+        },
+        {
+            "protocol": "blackhole",
+            "tag": "block"
+        }
+    ],
+    "inbounds": [
+        {
+            "listen": "127.0.0.1",
+            "protocol": "vless",
+            "settings": {
+                "decryption": "none",
+                "clients": []
+            },
+            "sniffing": {
+                "destOverride": [
+                    "http",
+                    "tls",
+                    "quic"
+                ],
+                "enabled": true
+            },
+            "streamSettings": {
+                "network": "",
+                "security": "",
+                "realitySettings": {
+                    "dest": "example.org:443",
+                    "privateKey": "fixture-private-key",
+                    "minClientVer": "",
+                    "maxClientVer": "",
+                    "serverNames": [
+                        "example.org"
+                    ],
+                    "shortIds": null,
+                    "xver": 0,
+                    "maxTimeDiff": 0,
+                    "show": false
+                }
+            },
+            "port": 10000
+        }
+    ],
+    "policy": {
+        "system": {
+            "statsInboundUplink": true,
+            "statsInboundDownlink": true,
+            "statsOutboundUplink": true,
+            "statsOutboundDownlink": true
+        },
+        "levels": {
+            "0": {
+                "statsUserUplink": true,
+                "statsUserDownlink": true,
+                "handshake": 3,
+                "connIdle": 180
+            }
+        }
+    }
+}

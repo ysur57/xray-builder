@@ -37,6 +37,7 @@ type ShareArgs struct {
 
 type SetupArgs struct {
 	Destination string `arg:"-d,--destination,required" help:"destination and serverName in xray server config" placeholder:"rkn.gov.ru/"` //revive:disable-line:line-length-limit
+	Template    string `arg:"-t,--template"             help:"template to build the server with"`                                          //revive:disable-line:line-length-limit
 }
 
 var (

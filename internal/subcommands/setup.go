@@ -7,6 +7,8 @@ import (
 
 	"xray-builder/internal/linux"
 	"xray-builder/internal/models"
+
+	"github.com/samber/lo"
 )
 
 func Setup( //revive:disable-line:cognitive-complexity
@@ -30,7 +32,9 @@ func Setup( //revive:disable-line:cognitive-complexity
 		return fmt.Errorf("host.IsSuperUser: %w", err)
 	}
 
-	cfg, err := linux.NewEmptyConfig()
+	const defaultConfigPath = "server.template.json"
+	templateConfigPath, _ := lo.Coalesce(args.Setup.Template, defaultConfigPath)
+	cfg, err := linux.NewEmptyConfig(templateConfigPath)
 	if err != nil {
 		return fmt.Errorf("models.NewEmptyConfig: %w", err)
 	}
