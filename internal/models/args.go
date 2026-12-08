@@ -38,6 +38,7 @@ type ShareArgs struct {
 type SetupArgs struct {
 	Destination string `arg:"-d,--destination,required" help:"destination and serverName in xray server config" placeholder:"rkn.gov.ru/"` //revive:disable-line:line-length-limit
 	Template    string `arg:"-t,--template"             help:"template to build the server with"`                                          //revive:disable-line:line-length-limit
+	Port        int    `arg:"-p,--port"                 default:"443"                                           help:"port to listen on"`
 }
 
 var (
@@ -45,6 +46,7 @@ var (
 	ErrUserIsRequired         = errors.New("--user is required for this command")
 	ErrInvalidShareFormat     = errors.New("--format must be link, json, or qr")
 	ErrInvalidDest            = errors.New("--dest must be a valid URL")
+	ErrInvalidPort            = errors.New("--port must be between 1 and 65535")
 	ErrDryRunRequiresMutation = errors.New("--dry-run and --no-restart require a modifying command")
 )
 
@@ -71,6 +73,10 @@ func (a *Args) Validate() error { //revive:disable-line:cognitive-complexity,cyc
 
 	if (a.DryRun || a.NoRestart) && (a.UserList != nil || a.Share != nil) {
 		return ErrDryRunRequiresMutation
+	}
+
+	if a.Setup != nil && (a.Setup.Port < 1 || a.Setup.Port > 65535) {
+		return ErrInvalidPort
 	}
 
 	return nil

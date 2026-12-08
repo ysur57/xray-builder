@@ -103,9 +103,11 @@ func (s *ServerConfig) SetupServer(
 	keyPair *models.KeyPair,
 	destination string,
 ) {
-	s.FirstInbound().StreamSettings.RealitySettings.PrivateKey = keyPair.Private
 	inbound := s.FirstInbound()
-	inbound.StreamSettings.RealitySettings.Dest = destination + ":443"
+	inbound.StreamSettings.RealitySettings.PrivateKey = keyPair.Private
+	if inbound.StreamSettings.RealitySettings.Dest == "" {
+		inbound.StreamSettings.RealitySettings.Dest = destination + ":443"
+	}
 	inbound.StreamSettings.RealitySettings.ServerNames = []string{destination}
 }
 

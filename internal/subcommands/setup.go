@@ -44,6 +44,8 @@ func Setup( //revive:disable-line:cognitive-complexity
 		return nil
 	}
 
+	cfg.FirstInbound().Port = args.Setup.Port
+
 	keyPair, err := host.GenerateKeyPair(ctx)
 	if err != nil {
 		return fmt.Errorf("host.GenerateKeyPair: %w", err)

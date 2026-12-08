@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"xray-builder/internal/linux"
+	"xray-builder/internal/models"
 	"xray-builder/internal/servercfg"
 
 	"github.com/stretchr/testify/require"
@@ -21,6 +22,52 @@ const (
 	ExpectedLink      = "vless://4bdb184f-263d-47ce-8a68-c3267278a078@127.0.0.1:443?encryption=none&flow=xtls-rprx-vision&fp=firefox&pbk=some-publicKey&security=reality&sid=server-short-id-for-this-user&sni=www.gggg.com&spx=%2F&type=tcp#reality-tcp" //revive:disable-line:line-length-limit
 	ExpectedXhttpLink = "vless://4bdb184f-263d-47ce-8a68-c3267278a078@127.0.0.1:443?encryption=none&fp=firefox&path=%2Fxh&pbk=some-publicKey&security=reality&sid=some-short-id&sni=www.microsoft.com&type=xhttp#reality-xhttp"                           //revive:disable-line:line-length-limit
 )
+
+func TestSetupServerPreservesTemplateDest(t *testing.T) {
+	t.Parallel()
+
+	config := &servercfg.ServerConfig{
+		Inbounds: []servercfg.Inbound{{
+			StreamSettings: servercfg.StreamSettingsObject{
+				RealitySettings: servercfg.RealitySettingsObject{Dest: "127.0.0.1:8443"},
+			},
+		}},
+	}
+
+	config.SetupServer(&models.KeyPair{Private: "private-key"}, "example.com")
+
+	reality := config.FirstInbound().StreamSettings.RealitySettings
+	require.Equal(t, "127.0.0.1:8443", reality.Dest)
+	require.Equal(t, []string{"example.com"}, reality.ServerNames)
+	require.Equal(t, "private-key", reality.PrivateKey)
+}
+
+func TestSetupServerFillsEmptyDest(t *testing.T) {
+	t.Parallel()
+
+	config := &servercfg.ServerConfig{
+		Inbounds: []servercfg.Inbound{{}},
+	}
+
+	config.SetupServer(&models.KeyPair{Private: "private-key"}, "example.com")
+
+	reality := config.FirstInbound().StreamSettings.RealitySettings
+	require.Equal(t, "example.com:443", reality.Dest)
+	require.Equal(t, []string{"example.com"}, reality.ServerNames)
+}
+
+func TestSniffingRouteOnlyRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	input := []byte(`{"inbounds":[{"sniffing":{"enabled":true,"destOverride":["http"],"routeOnly":true}}]}`)
+
+	var config servercfg.ServerConfig
+	require.NoError(t, json.Unmarshal(input, &config))
+
+	output, err := json.Marshal(&config)
+	require.NoError(t, err)
+	require.Contains(t, string(output), `"routeOnly":true`)
+}
 
 func TestShareLink(t *testing.T) {
 	t.Parallel()

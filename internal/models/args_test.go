@@ -57,6 +57,20 @@ func TestParseArgs_Validate(t *testing.T) {
 			},
 			expectedError: models.ErrDryRunRequiresMutation,
 		},
+		{
+			name: "setup port below range",
+			input: models.Args{
+				Setup: &models.SetupArgs{Destination: "example.org", Port: 0},
+			},
+			expectedError: models.ErrInvalidPort,
+		},
+		{
+			name: "setup port above range",
+			input: models.Args{
+				Setup: &models.SetupArgs{Destination: "example.org", Port: 65536},
+			},
+			expectedError: models.ErrInvalidPort,
+		},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -66,4 +80,13 @@ func TestParseArgs_Validate(t *testing.T) {
 			require.ErrorIs(t, err, tc.expectedError)
 		})
 	}
+}
+
+func TestParseArgs_ValidatePort(t *testing.T) {
+	t.Parallel()
+
+	args := models.Args{
+		Setup: &models.SetupArgs{Destination: "example.org", Port: 443},
+	}
+	require.NoError(t, args.Validate())
 }

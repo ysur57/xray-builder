@@ -1,9 +1,6 @@
 {
   "log": {
-    "access": "none",
-    "error": "none",
-    "logLevel": "none",
-    "dnsLog": false
+    "loglevel": "warning"
   },
   "routing": {
     "domainStrategy": "IPIfNonMatch",
@@ -59,14 +56,30 @@
   },
   "inbounds": [
     {
-      "listen": "127.0.0.1",
-      "port": 10000,
+      "listen": "0.0.0.0",
+      "port": 443,
       "protocol": "vless",
       "settings": {
         "clients": [],
         "decryption": "none"
       },
       "streamSettings": {
+        "network": "xhttp",
+        "security": "reality",
+        "xhttpSettings": {
+          "path": "/xh/"
+        },
+        "realitySettings": {
+          "show": false,
+          "dest": "127.0.0.1:8443",
+          "xver": 0,
+          "serverNames": [],
+          "privateKey": "",
+          "minClientVer": "",
+          "maxClientVer": "",
+          "maxTimeDiff": 0,
+          "shortIds": []
+        }
       },
       "sniffing": {
         "enabled": true,

@@ -3,6 +3,7 @@ package servercfg
 type SniffingObject struct {
 	DestOverride []string `json:"destOverride"`
 	Enabled      bool     `json:"enabled"`
+	RouteOnly    bool     `json:"routeOnly,omitempty"`
 }
 
 type Inbound struct {

@@ -1,7 +1,7 @@
 {
     "stats": {},
     "log": {
-        "loglevel": "none"
+        "loglevel": "warning"
     },
     "api": {
         "tag": "api",
@@ -50,7 +50,7 @@
     ],
     "inbounds": [
         {
-            "listen": "127.0.0.1",
+            "listen": "0.0.0.0",
             "protocol": "vless",
             "settings": {
                 "decryption": "none",
@@ -62,26 +62,30 @@
                     "tls",
                     "quic"
                 ],
-                "enabled": true
+                "enabled": true,
+                "routeOnly": true
             },
             "streamSettings": {
-                "network": "",
-                "security": "",
+                "xhttpSettings": {
+                    "path": "/xh/"
+                },
+                "network": "xhttp",
+                "security": "reality",
                 "realitySettings": {
-                    "dest": "example.org:443",
+                    "dest": "127.0.0.1:8443",
                     "privateKey": "fixture-private-key",
                     "minClientVer": "",
                     "maxClientVer": "",
                     "serverNames": [
                         "example.org"
                     ],
-                    "shortIds": null,
+                    "shortIds": [],
                     "xver": 0,
                     "maxTimeDiff": 0,
                     "show": false
                 }
             },
-            "port": 10000
+            "port": 443
         }
     ],
     "policy": {

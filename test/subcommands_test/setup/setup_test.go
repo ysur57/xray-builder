@@ -78,3 +78,35 @@ func TestSetup_OverrideTemplatePath(t *testing.T) {
 	require.NoError(t, err)
 	require.JSONEq(t, string(expectedConfig), string(createdConfig))
 }
+
+func TestSetup_OverridePort(t *testing.T) {
+	t.Parallel()
+
+	executable := testcli.BuildBinary(t)
+	dir := t.TempDir()
+
+	expectedConfig := testcli.ReadConfig(t, "setup_port.json")
+
+	configPath := filepath.Join(dir, "server.json")
+	//nolint:gosec // The fake xray binary must be executable.
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "xray"), []byte(xrayKeyGenerator), 0o700))
+
+	cmd := exec.CommandContext(t.Context(),
+		executable,
+		"setup",
+		"--destination", "example.org",
+		"--port", "8443",
+		"--config", configPath,
+		"--keypair", filepath.Join(dir, "keypair.json"),
+		"--no-restart",
+	)
+	cmd.Dir = testcli.ModuleRoot(t)
+	cmd.Env = append(cmd.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	res := testcli.RunCommand(t, cmd)
+	require.Equal(t, 0, res.ExitCode, "stderr: %s", res.Stderr)
+
+	createdConfig, err := os.ReadFile(configPath)
+	require.NoError(t, err)
+	require.JSONEq(t, string(expectedConfig), string(createdConfig))
+}
